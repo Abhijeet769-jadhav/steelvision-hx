@@ -11,6 +11,7 @@ from typing import Any
 from steelvision.models.registry import get_model_spec
 from steelvision.models.yolo_baseline import run_yolo_training
 from steelvision.training.config import TrainingConfig
+from steelvision.training.p2_trainer import run_p2_training
 from steelvision.utils.hashing import file_sha256
 from steelvision.utils.reproducibility import set_global_seed, utc_now_iso
 
@@ -107,8 +108,11 @@ def train_detector_run(cfg: TrainingConfig, *, dry_run: bool = False) -> dict[st
         _write_run_metadata(exp_dir, metadata)
         return metadata
 
-    raise NotImplementedError(
-        f"Training loop for backend '{spec.backend}' (model '{cfg.model_id}') requires the "
-        "dedicated PyTorch detection loss/dataloader milestone; model forward pass & checkpoints "
-        "are ready in steelvision.models.p2_detector."
-    )
+    if spec.backend == "pytorch_native":
+        res = run_p2_training(cfg)
+        metadata["status"] = "COMPLETED"
+        metadata["results"] = res
+        _write_run_metadata(exp_dir, metadata)
+        return metadata
+
+    raise NotImplementedError(f"Unsupported training backend: '{spec.backend}'.")
