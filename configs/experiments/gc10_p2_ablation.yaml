@@ -1,0 +1,22 @@
+# Advanced Candidate — PyTorch-native lightweight P2 FPN ablation (no AGPL dependency).
+training:
+  experiment_name: gc10_steel_lite_p2_ablation
+  dataset_id: gc10_det
+  data_yaml: D:/steelvision-data/yolo/gc10_det/data.yaml
+  manifest_path: D:/steelvision-data/manifests/gc10_det/manifest.jsonl
+  model_id: steel_lite_p2
+  imgsz: 640
+  tile_size: null
+  tile_overlap: 0.20
+  batch_size: 8
+  epochs: 50
+  lr0: 0.001
+  optimizer: adamw
+  amp: true
+  seed: 42
+  patience: 15
+  device: auto
+  output_root: D:/steelvision-data/experiments
+  use_p2_head: true
+  use_se_attention: false
+  notes: "Controlled ablation: enable use_se_attention only in a separate experiment."

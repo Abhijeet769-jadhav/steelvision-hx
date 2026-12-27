@@ -1,0 +1,29 @@
+id: neu_seg
+display_name: "NEU-Seg (Northeastern University Segmentation)"
+version: "hf-adamscc-mirror"
+variant: "mirror-pending-verification"
+priority: 6
+task_types:
+  - semantic_segmentation
+source_url: "https://huggingface.co/datasets/Adamscc/NEU_Seg-main"
+access_method: "manual_or_mirror"
+license: "unknown"
+license_verified: false
+commercial_use_status: "unknown"
+annotation_format: "segmentation_mask"
+class_ids: []
+class_names: {}
+expected_image_extensions:
+  - ".jpg"
+  - ".png"
+archive_patterns:
+  - "*.tar"
+  - "*.zip"
+enabled: false
+requires_authentication: false
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Disabled by default pending license verification and archive inspection
+  (HF mirror ships NEU_Seg-main.tar with no declared license card).

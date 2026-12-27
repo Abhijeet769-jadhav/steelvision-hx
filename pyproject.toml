@@ -60,6 +60,11 @@ colab = [
     "kaggle>=1.6",
     "roboflow>=1.1",
 ]
+# Future/optional training dependency (Ultralytics YOLO is AGPL-3.0 dual-licensed).
+# Installed only on GPU/Colab training runtimes; core package remains CPU-safe.
+training = [
+    "ultralytics>=8.3",
+]
 dev = [
     "pytest>=7.4",
     "ruff>=0.4",

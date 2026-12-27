@@ -1,0 +1,37 @@
+id: kolektor_sdd
+display_name: "KolektorSDD (ViCoS Lab)"
+version: "vicos-2019"
+variant: "official-vicos"
+priority: 5
+task_types:
+  - semantic_segmentation
+  - object_detection
+  - anomaly_detection
+source_url: "https://www.vicos.si/resources/kolektorsdd/"
+access_method: "manual_or_mirror"
+license: "CC BY-NC-SA 4.0 (non-commercial research only)"
+license_verified: true
+commercial_use_status: "restricted_non_commercial"
+annotation_format: "binary_mask"
+class_ids:
+  - 0
+  - 1
+class_names:
+  0: "background"
+  1: "defect"
+expected_image_extensions:
+  - ".jpg"
+  - ".bmp"
+archive_patterns:
+  - "*.zip"
+enabled: true
+requires_authentication: false
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  399 real industrial commutator images (52 defective, 347 normal), 500x1240..1270 px.
+  High ratio of verified normal images makes it valuable for future anomaly-detection
+  memory-bank research. Non-commercial license (CC BY-NC-SA 4.0); commercial use
+  requires separate agreement with ViCoS Lab / Danijel Skocaj.
+  Citation: Tabernik et al. (2020), Journal of Intelligent Manufacturing.

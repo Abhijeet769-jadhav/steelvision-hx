@@ -1,42 +1,27 @@
 # SteelVision-HX
 
-**Current Milestone:** Phase 1.5 — Production-Ready Dataset Engineering, Git Initialization & Colab Readiness  
-**Package Namespace:** `steelvision` (`v0.1.0`)  
-**Training Status:** No model training is performed in Phase 1 / 1.5.
+**Current Milestone:** Phase 3.0 — Multi-Dataset Integration, Training Pipeline & Baseline Detector Development  
+**Package Namespace:** `steelvision` (`v0.1.0`)
 
-SteelVision-HX is the foundation for an offline-capable industrial computer vision platform for detecting, localizing, segmenting, and eventually learning new surface defects on moving steel sheets (parent concept: *EdgeQ / VisionAI Edge Inspector*). The future physical defect target of **0.5 mm and larger** is a deployment requirement requiring calibrated optics, lighting, speed control, and physical validation — no public dataset guarantees 0.5 mm detection (see [docs/industrial_requirements.md](docs/industrial_requirements.md)).
+SteelVision-HX is a modular, offline-capable industrial computer vision platform for metallic surface defect inspection (parent concept: *EdgeQ / VisionAI Edge Inspector*). Physical **0.5 mm** defect detectability remains a future calibrated-rig requirement — never claimed from public datasets alone.
 
-## Supported Datasets (Registry)
+## Dataset Registry
 
-| ID | Priority | Task | Format | Default | License Status |
+| ID | Priority | Task | Format | Auth | Status |
 |---|---|---|---|---|---|
-| `severstal` | P1 | Segmentation (RLE) | `rle_csv` | Enabled | Requires verification |
-| `gc10_det` | P2 | Object detection | `pascal_voc_xml` | Enabled | Requires verification |
-| `neu_det` | P3 | Object detection | `coco_json` / VOC XML | Enabled | Requires verification |
-| `sd_saliency` | P4 | Binary saliency masks | `binary_mask` | **Disabled** | Unknown |
-
-See [docs/dataset_catalog.md](docs/dataset_catalog.md) and [docs/dataset_licenses.md](docs/dataset_licenses.md).
-
-## Repository Structure
-
-```text
-steelvision-hx/
-├── configs/            # YAML project, storage profiles, dataset specs, template configs
-├── src/steelvision/    # Core CPU-safe Python package (data, preprocessing, visualization, stubs)
-├── scripts/            # CLI tools (env check, acquire, import, verify, manifest, report)
-├── notebooks/          # 6 ordered Google Colab notebooks (00 through 05)
-├── tests/              # Offline synthetic-fixture pytest suite (incl. E2E integration)
-├── docs/               # Architecture, catalog, licenses, manifest, Colab, Git, validation
-├── data/               # Git-ignored local data workspace
-├── reports/            # Git-ignored data quality & verification reports
-└── outputs/            # Git-ignored outputs
-```
+| `severstal` | P1 | Segmentation (RLE) | `rle_csv` | Kaggle + rules | Registered (blocked: credentials) |
+| `gc10_det` | P2 | Object detection | COCO JSON (HF v5 mirror) / VOC XML | No | **VERIFIED** (`2,294` imgs, `3,564` boxes; YOLO split ready on `D:`) |
+| `neu_det` | P3 | Object detection | COCO JSON (Roboflow) | `ROBOFLOW_API_KEY` | Registered exact requested source (blocked: key) |
+| `neu_det_corrected` | P3 | Object detection | VOC XML + YOLO (`ImageSets`) | No | **VERIFIED** (`1,797` imgs, `4,177` boxes, `200×200`; YOLO split ready on `D:`) |
+| `sd_saliency` | P4 | Binary saliency | `binary_mask` | Kaggle | **Disabled** (unknown license) |
+| `kolektor_sdd` | P5 | Seg / Det / Anomaly | `binary_mask` | No | Registered (CC BY-NC-SA 4.0, 399 imgs, 347 normal) |
+| `kolektor_sdd2` | P5 | Seg / Det / Anomaly | `binary_mask` | No | Registered (CC BY-NC-SA 4.0, ~813 MB) |
+| `neu_seg` | P6 | Segmentation | `segmentation_mask` | No | **Disabled** (license unknown) |
+| `rsdds` | P6 | Saliency / Det | `binary_mask` | No | **Disabled** (verify mirror/terms) |
 
 ## Quick Start (Local CPU)
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
 python scripts/check_environment.py
 python -m pytest
@@ -44,66 +29,35 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Optional extras:
-- `.[data]` — `opencv-python-headless`, `kaggle`, `roboflow`
-- `.[visualization]` (alias `.[viz]`) — `matplotlib`, `opencv-python-headless` (`seaborn` in `viz`)
-- `.[notebook]` — `nbformat`, `matplotlib`, `seaborn`, `opencv-python-headless`
-
-## Key CLI Commands
+## Phase 3.0 Training & Evaluation CLIs
 
 ```powershell
-# Inspect dataset registry & metadata
-python scripts/download_dataset.py --list
-python scripts/download_dataset.py --show severstal
+# Prepare deterministic GC10-DET 80/20 train/val split (preserving official test=229)
+python scripts/prepare_training_data.py --dataset gc10_det --extracted-dir D:\steelvision-data\extracted\gc10_det\hf-lzhzj-v5 --manifest D:\steelvision-data\manifests\gc10_det\manifest.jsonl --output-dir D:\steelvision-data\yolo\gc10_det
 
-# Dry-run acquisition (checks disk space & credentials without downloading)
-python scripts/download_dataset.py --dataset neu_det --storage-profile colab --dry-run
+# Dry-run or execute Baseline A (YOLO11n — AGPL-3.0 dual-licensed!)
+python scripts/train_detector.py --config configs/experiments/gc10_yolo11n_baseline.yaml --dry-run
+python scripts/train_detector.py --config configs/experiments/gc10_yolo11n_baseline.yaml
 
-# Import a user-provided local archive safely (no credentials required)
-python scripts/import_local_archive.py --dataset gc10_det --archive path/to/gc10_det.zip
+# Evaluate saved predictions JSON (mAP50, mAP50-95, P/R/F1, confusion matrix, pixel-area recall)
+python scripts/evaluate_detector.py --dataset gc10_det --gt-coco <test_coco.json> --predictions <preds.json>
 
-# Authorized provider download (requires env vars / Colab Secrets)
-python scripts/download_dataset.py --dataset severstal --storage-profile colab
-
-# Unified manifest generation (schema v1.0)
-python scripts/build_manifest.py --dataset severstal --root <extracted-dir> --inspect-images --compute-sha256
-
-# Read-only verification + data-quality bundle
-python scripts/verify_dataset.py --dataset severstal --root <extracted-dir> --mode full --write-manifest
-
-# Consolidated data quality report
-python scripts/generate_data_report.py --dataset severstal --manifest <manifest.jsonl> --output reports/data_quality/severstal
+# Global or overlapping tiled inference + NMS
+python scripts/predict.py --weights <best.pt> --source <images_dir> --mode tiled --tile-size 512 --overlap 0.20 --output <preds.json>
 ```
 
-## Storage Configuration
+## Model Architectures & Licensing
 
-Profiles in `configs/storage.yaml`: `local`, `local_windows`, `colab`, `colab_runtime`, `colab_drive`, and `test`. Override any path via environment variables (`PROJECT_ROOT`, `DATA_ROOT`, `RAW_DATA_ROOT`, `EXTRACTED_DATA_ROOT`, `PROCESSED_DATA_ROOT`, `MANIFEST_ROOT`, `SPLIT_ROOT`, `OUTPUT_ROOT`, `CACHE_ROOT`, `REPORT_ROOT`, `STEELVISION_WORKSPACE`). See [docs/storage_strategy.md](docs/storage_strategy.md).
+- **`yolo11n` / `yolov8n` (`ultralytics`):** Baseline A & B lightweight detectors (**AGPL-3.0 dual-licensed**; commercial proprietary deployment requires an Ultralytics Enterprise License).
+- **`steel_lite_p2` (`src/steelvision/models/p2_detector.py`):** Project-owned / Apache-2.0-compatible PyTorch-native lightweight P2/P3/P4 FPN with optional SE attention (no AGPL dependency).
 
-## Google Colab Setup
+## GitHub -> Google Colab Workflow
 
-Open `notebooks/00_colab_environment_setup.ipynb` in Google Colab. It supports both copying this repo to `MyDrive/SteelVision-HX/workspace/steelvision-hx` and cloning from a future authorized Git remote. See [docs/colab_setup.md](docs/colab_setup.md).
+No GitHub remote is configured yet (`gh` CLI is not installed locally). Once you create a **private** repository named `steelvision-hx` and push:
 
-## Documentation Index
+```powershell
+git remote add origin https://github.com/<your-username>/steelvision-hx.git
+git push -u origin main
+```
 
-- [docs/architecture.md](docs/architecture.md)
-- [docs/data_manifest.md](docs/data_manifest.md)
-- [docs/dataset_acquisition.md](docs/dataset_acquisition.md)
-- [docs/dataset_catalog.md](docs/dataset_catalog.md)
-- [docs/dataset_licenses.md](docs/dataset_licenses.md)
-- [docs/data_quality.md](docs/data_quality.md)
-- [docs/storage_strategy.md](docs/storage_strategy.md)
-- [docs/colab_setup.md](docs/colab_setup.md)
-- [docs/git_workflow.md](docs/git_workflow.md)
-- [docs/testing.md](docs/testing.md)
-- [docs/industrial_requirements.md](docs/industrial_requirements.md)
-- [docs/phase1_validation.md](docs/phase1_validation.md)
-- [docs/phase1_5_completion_report.md](docs/phase1_5_completion_report.md)
-- [docs/phase2_plan.md](docs/phase2_plan.md)
-- [docs/phase2_validation.md](docs/phase2_validation.md)
-- [docs/phase2_completion_report.md](docs/phase2_completion_report.md)
-- [docs/troubleshooting.md](docs/troubleshooting.md)
-
-## Validation Status (Summary)
-
-- **Validated locally:** CPU-safe imports, config profiles, unified manifest adapters, synthetic E2E pipeline, unit tests, Ruff linting/formatting, notebook `nbformat` validation, secret/binary scans.
-- **Not executed externally:** Real dataset downloads (credentials/storage authorization pending), live Google Colab GPU execution, and model training (out of scope).
+Then open `notebooks/00_colab_environment_setup.ipynb` and `notebooks/07_steelvision_training_console.ipynb` in Google Colab (replace `<your-username>` with your GitHub username — placeholder URL intentionally not fabricated as live).

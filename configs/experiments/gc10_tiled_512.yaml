@@ -1,0 +1,20 @@
+# Baseline B — High-resolution overlapping tiled detector config (512x512, 20% overlap).
+training:
+  experiment_name: gc10_yolo11n_tiled_512
+  dataset_id: gc10_det
+  data_yaml: D:/steelvision-data/yolo/gc10_det/data.yaml
+  manifest_path: D:/steelvision-data/manifests/gc10_det/manifest.jsonl
+  model_id: yolo11n
+  imgsz: 512
+  tile_size: 512
+  tile_overlap: 0.20
+  batch_size: 16
+  epochs: 50
+  lr0: 0.01
+  optimizer: auto
+  amp: true
+  seed: 42
+  patience: 15
+  device: auto
+  output_root: D:/steelvision-data/experiments
+  notes: "Compare against global 640 baseline using NMS-merged global coordinates."

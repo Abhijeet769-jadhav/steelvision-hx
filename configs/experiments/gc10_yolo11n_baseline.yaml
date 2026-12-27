@@ -1,0 +1,21 @@
+# Baseline A — Lightweight YOLO11n global-image detector on verified GC10-DET.
+# Note: Ultralytics YOLO is AGPL-3.0 dual-licensed. Verify commercial licensing before deployment.
+training:
+  experiment_name: gc10_yolo11n_640_baseline
+  dataset_id: gc10_det
+  data_yaml: D:/steelvision-data/yolo/gc10_det/data.yaml
+  manifest_path: D:/steelvision-data/manifests/gc10_det/manifest.jsonl
+  model_id: yolo11n
+  imgsz: 640
+  tile_size: null
+  tile_overlap: 0.20
+  batch_size: 16
+  epochs: 50
+  lr0: 0.01
+  optimizer: auto
+  amp: true
+  seed: 42
+  patience: 15
+  device: auto
+  output_root: D:/steelvision-data/experiments
+  notes: "Preserve official test=229 untouched; train/val carved 80/20 from train=2065."

@@ -65,7 +65,7 @@ def test_tile_image_and_boxes_clipping_and_visibility() -> None:
 def test_all_notebooks_are_valid_nbformat(repo_root: Path) -> None:
     nb_dir = repo_root / "notebooks"
     notebooks = sorted(nb_dir.glob("*.ipynb"))
-    assert len(notebooks) == 7
+    assert len(notebooks) == 10
     for nb_path in notebooks:
         nb = nbformat.read(nb_path, as_version=4)
         nbformat.validate(nb)

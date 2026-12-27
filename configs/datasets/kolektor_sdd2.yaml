@@ -1,0 +1,42 @@
+id: kolektor_sdd2
+display_name: "KolektorSDD2 / KSDD2 (ViCoS Lab)"
+version: "vicos-2021"
+variant: "official-vicos"
+priority: 5
+task_types:
+  - semantic_segmentation
+  - object_detection
+  - anomaly_detection
+source_url: "https://www.vicos.si/resources/kolektorsdd2/"
+candidate_mirrors:
+  - "https://data.vicos.si/datasets/KSDD/KolektorSDD2.zip"
+  - "https://huggingface.co/datasets/KeenForgeAI/KolektorSDD2-corrected"
+access_method: "manual_or_mirror"
+license: "CC BY-NC-SA 4.0 (non-commercial research only)"
+license_verified: true
+commercial_use_status: "restricted_non_commercial"
+annotation_format: "binary_mask"
+class_ids:
+  - 0
+  - 1
+class_names:
+  0: "background"
+  1: "defect"
+expected_image_extensions:
+  - ".png"
+  - ".jpg"
+archive_patterns:
+  - "KolektorSDD2.zip"
+  - "*.zip"
+estimated_download_gb: 0.82
+estimated_extracted_gb: 1.1
+enabled: true
+requires_authentication: false
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Official direct archive ~813 MB. Strong candidate for small/low-contrast defect
+  segmentation and normal-surface anomaly detection baselines. Non-commercial license
+  (CC BY-NC-SA 4.0); commercial use requires permission from ViCoS Lab.
+  Citation: Bozic, Tabernik, & Skocaj (2021), Computers in Industry.

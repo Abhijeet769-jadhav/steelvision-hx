@@ -1,0 +1,45 @@
+id: neu_det_corrected
+display_name: "NEU-DET-corrected (Cleaned Public HF Mirror)"
+version: "hf-doi-10536"
+variant: "KeenForgeAI/NEU-DET-corrected"
+priority: 3
+task_types:
+  - object_detection
+source_url: "https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected"
+reference_url: "https://faculty.neu.edu.cn/songkechen/zh_CN/zdylm/263269/list/index.htm"
+selected_mirror: "https://huggingface.co/datasets/KeenForgeAI/NEU-DET-corrected"
+access_method: "manual_or_mirror"
+license: "Modifications CC BY 4.0; upstream NEU-DET license unstated (verify before commercial use)"
+license_verified: false
+commercial_use_status: "requires_verification"
+annotation_format: "pascal_voc_xml"
+class_ids:
+  - 0
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+class_names:
+  0: "crazing"
+  1: "inclusion"
+  2: "patches"
+  3: "pitted_surface"
+  4: "rolled-in_scale"
+  5: "scratches"
+expected_image_extensions:
+  - ".jpg"
+archive_patterns:
+  - "*.zip"
+  - "*.tar"
+enabled: true
+requires_authentication: false
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Distinct public cleaned mirror of original Northeastern University NEU-DET
+  (DOI 10.57967/hf/10536). NOT the same artifact as the requested Roboflow export
+  neudet-kroft/neu-det-0gjxj/1 (kept separately under id 'neu_det'). Removes 1 exact
+  duplicate image, 2 near-duplicate images, and 3 duplicate boxes. Ships Pascal VOC XML,
+  YOLO labels, and ImageSets/{train,val,test}.txt.

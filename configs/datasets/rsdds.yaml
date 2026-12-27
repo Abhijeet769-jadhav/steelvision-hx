@@ -1,0 +1,32 @@
+id: rsdds
+display_name: "RSDDs (Rail Surface Defect Datasets)"
+version: "bjtu-academic"
+variant: "pending-mirror-selection"
+priority: 6
+task_types:
+  - saliency_segmentation
+  - object_detection
+source_url: "https://github.com/neu-rail-rsdds/rsdds"
+reference_url: "https://github.com/Charmve/Surface-Defect-Detection"
+access_method: "manual_or_mirror"
+license: "Academic / non-commercial research (original BJTU terms; verify mirror)"
+license_verified: false
+commercial_use_status: "requires_verification"
+annotation_format: "binary_mask"
+class_ids: []
+class_names: {}
+expected_image_extensions:
+  - ".jpg"
+  - ".png"
+  - ".bmp"
+archive_patterns:
+  - "*.zip"
+  - "*.rar"
+enabled: false
+requires_authentication: false
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Disabled by default. Original BJTU host is intermittently unavailable; mirror archives
+  vary in format and permissions. Rail surface domain differs from flat steel strips.
