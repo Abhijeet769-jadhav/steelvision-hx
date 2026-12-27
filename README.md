@@ -53,11 +53,19 @@ python scripts/predict.py --weights <best.pt> --source <images_dir> --mode tiled
 
 ## GitHub -> Google Colab Workflow
 
-No GitHub remote is configured yet (`gh` CLI is not installed locally). Once you create a **private** repository named `steelvision-hx` and push:
+**Repository:** `https://github.com/Abhijeet769-jadhav/steelvision-hx` (tracking `origin/main`)
 
-```powershell
-git remote add origin https://github.com/<your-username>/steelvision-hx.git
-git push -u origin main
-```
+> For a **private** repository, open [Google Colab](https://colab.research.google.com/) → **GitHub** tab → check **Include private repos**, or click a link below after authorizing GitHub access in Colab.
 
-Then open `notebooks/00_colab_environment_setup.ipynb` and `notebooks/07_steelvision_training_console.ipynb` in Google Colab (replace `<your-username>` with your GitHub username — placeholder URL intentionally not fabricated as live).
+| Notebook | Open in Colab |
+|---|---|
+| `00` Environment & Git Bootstrap | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/00_colab_environment_setup.ipynb) |
+| `01` Dataset Acquisition | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/01_dataset_acquisition.ipynb) |
+| `02` Dataset Inventory & Manifest | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/02_dataset_integrity_check.ipynb) |
+| `03` Data Quality & Leakage | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/03_dataset_exploration.ipynb) |
+| `04` Visual Annotation Verification | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/04_annotation_visualization.ipynb) |
+| `05` Preprocessing & Tiling | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/05_preprocessing_validation.ipynb) |
+| `06` Phase 3 Readiness Gate | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/06_phase2_readiness_report.ipynb) |
+| `07` **Central Training Console** | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/07_steelvision_training_console.ipynb) |
+| `08` Detection Baseline (Global vs Tiled) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/08_detection_baseline.ipynb) |
+| `09` Model Evaluation | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abhijeet769-jadhav/steelvision-hx/blob/main/notebooks/09_model_evaluation.ipynb) |
