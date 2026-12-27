@@ -11,6 +11,7 @@ from pathlib import Path
 from steelvision.config import load_storage_config
 from steelvision.data.adapters import build_dataset_manifest
 from steelvision.data.inventory import (
+    compute_manifest_sha256,
     save_manifest_csv,
     save_manifest_jsonl,
     summarize_manifest,
@@ -36,9 +37,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Dataset root directory (defaults to configured extracted_data_root).",
     )
     parser.add_argument(
+        "--output",
         "--output-dir",
+        dest="output",
         default=None,
-        help="Output directory for manifest.jsonl, manifest.csv, and manifest_summary.json.",
+        help="Output .jsonl file path or directory for manifest.jsonl, manifest.csv, and summary JSON.",
     )
     parser.add_argument(
         "--profile", "--storage-profile", dest="profile", choices=PROFILE_CHOICES, default=None
@@ -67,15 +70,23 @@ def main(argv: list[str] | None = None) -> int:
     extracted_dir = (
         Path(args.extracted_dir).resolve()
         if args.extracted_dir
-        else dataset_subdir(storage.extracted_data_root, spec.id, spec.version)
+        else Path(str(dataset_subdir(storage.extracted_data_root, spec.id, spec.version)))
     )
     if not extracted_dir.is_dir():
         print(f"ERROR: Dataset directory not found: {extracted_dir}", file=sys.stderr)
         return 2
 
-    output_dir = (
-        Path(args.output_dir).resolve() if args.output_dir else storage.manifest_root / spec.id
-    )
+    if args.output:
+        out_candidate = Path(args.output).resolve()
+        if out_candidate.suffix.lower() == ".jsonl":
+            jsonl_target = out_candidate
+            output_dir = out_candidate.parent
+        else:
+            output_dir = out_candidate
+            jsonl_target = output_dir / "manifest.jsonl"
+    else:
+        output_dir = Path(str(storage.manifest_root)) / spec.id
+        jsonl_target = output_dir / "manifest.jsonl"
 
     try:
         records = build_dataset_manifest(
@@ -93,9 +104,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     issues = validate_manifest_collection(records)
-    jsonl_path = save_manifest_jsonl(records, output_dir / "manifest.jsonl")
+    jsonl_path = save_manifest_jsonl(records, jsonl_target)
     csv_path = save_manifest_csv(records, output_dir / "manifest.csv")
     summary = summarize_manifest(records)
+    summary["manifest_sha256"] = compute_manifest_sha256(jsonl_path)
     summary["schema_validation_issues"] = issues
     summary_path = output_dir / "manifest_summary.json"
     summary_path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
                 "dataset_id": spec.id,
                 "records": len(records),
                 "schema_validation_issues": len(issues),
+                "manifest_sha256": summary["manifest_sha256"],
                 "manifest_jsonl": str(jsonl_path),
                 "manifest_csv": str(csv_path),
                 "manifest_summary": str(summary_path),

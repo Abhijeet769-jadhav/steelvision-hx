@@ -1,14 +1,16 @@
-"""GC10-DET inspection, Pascal VOC XML parser, and normalized manifest builder.
+"""GC10-DET inspection, Pascal VOC XML / COCO JSON parser, and normalized manifest builder.
 
-Keep GC10-DET in a separate dataset namespace. Official GitHub repo distributes
-metadata/annotations in Pascal VOC XML format across 10 defect classes; mirror
-layouts vary, so this module provides an XML parser, a layout inspector, and a
-normalized manifest builder that never assumes unverified archive structures.
+Keep GC10-DET in a separate dataset namespace. The original GitHub repo distributes
+metadata/annotations in Pascal VOC XML format across 10 defect classes, while the
+public Hugging Face mirror ``lzhzj/gc10-det`` (Roboflow v5 export) distributes COCO JSON.
+This adapter supports both layouts directly without fabricating missing metadata.
 """
 
 from __future__ import annotations
 
+import json
 import xml.etree.ElementTree as ET
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +81,36 @@ def parse_pascal_voc_xml(xml_path: str | Path) -> dict[str, Any]:
     }
 
 
+def _parse_coco_file(json_path: Path) -> dict[str, Any]:
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    for key in ("images", "annotations", "categories"):
+        if key not in payload:
+            raise ValueError(f"Invalid COCO JSON {json_path}: missing '{key}'.")
+    categories = {int(c["id"]): str(c["name"]) for c in payload["categories"]}
+    images = {int(img["id"]): img for img in payload["images"]}
+    boxes_by_image: dict[int, list[BoundingBox]] = defaultdict(list)
+    for ann in payload["annotations"]:
+        img_id = int(ann["image_id"])
+        cat_id = int(ann["category_id"])
+        x, y, w, h = (float(v) for v in ann["bbox"])
+        boxes_by_image[img_id].append(
+            BoundingBox(
+                class_id=cat_id,
+                x_min=x,
+                y_min=y,
+                x_max=x + w,
+                y_max=y + h,
+                label=categories.get(cat_id, f"unknown_cat_{cat_id}"),
+            )
+        )
+    return {
+        "categories": categories,
+        "images": images,
+        "boxes_by_image": dict(boxes_by_image),
+        "annotation_count": len(payload["annotations"]),
+    }
+
+
 def _index_images(root: Path) -> tuple[dict[str, Path], dict[str, list[Path]]]:
     by_name: dict[str, Path] = {}
     by_stem: dict[str, list[Path]] = {}
@@ -97,7 +129,6 @@ def _resolve_xml_image(
 ) -> Path | None:
     if parsed_filename and parsed_filename in by_name:
         return by_name[parsed_filename]
-    # Check stem of parsed filename or xml filename
     stem_candidates = [xml_path.stem]
     if parsed_filename:
         stem_candidates.insert(0, Path(parsed_filename).stem)
@@ -108,12 +139,20 @@ def _resolve_xml_image(
     return None
 
 
+def _extract_gc10_parent_id(filename: str) -> str:
+    """Strip Roboflow hash suffix (``.rf.<hex>``) when present to expose original image stem."""
+    if ".rf." in filename:
+        return filename.split(".rf.", 1)[0]
+    return Path(filename).stem
+
+
 def inspect_gc10_layout(extracted_dir: str | Path) -> dict[str, Any]:
     """Inspect an extracted GC10-DET directory to verify actual files and annotation format."""
     root = Path(extracted_dir).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"GC10-DET directory not found: {root}")
 
+    coco_files = sorted(root.rglob("_annotations.coco.json"))
     xml_files = sorted(root.rglob("*.xml"))
     txt_files = sorted(root.rglob("*.txt"))
     img_files = [
@@ -122,27 +161,157 @@ def inspect_gc10_layout(extracted_dir: str | Path) -> dict[str, Any]:
         if p.is_file() and p.suffix.lower() in GC10_IMAGE_EXTENSIONS
     ]
     sample_classes: set[str] = set()
-    for xml_file in xml_files[:50]:
-        try:
-            parsed = parse_pascal_voc_xml(xml_file)
-        except ET.ParseError:
-            continue
-        for box in parsed["boxes"]:
-            sample_classes.add(str(box.class_id))
+    detected_format = "unrecognized"
+    if coco_files:
+        detected_format = "coco_json"
+        for cf in coco_files:
+            try:
+                parsed = _parse_coco_file(cf)
+                sample_classes.update(parsed["categories"].values())
+            except (json.JSONDecodeError, ValueError):
+                continue
+    elif xml_files:
+        detected_format = "pascal_voc_xml"
+        for xml_file in xml_files[:50]:
+            try:
+                parsed = parse_pascal_voc_xml(xml_file)
+            except ET.ParseError:
+                continue
+            for box in parsed["boxes"]:
+                sample_classes.add(str(box.class_id))
+    elif txt_files:
+        detected_format = "text_or_unknown"
 
     return {
         "root_dir": str(root),
         "image_count": len(img_files),
+        "coco_annotation_files": [p.relative_to(root).as_posix() for p in coco_files],
         "xml_annotation_count": len(xml_files),
         "txt_file_count": len(txt_files),
-        "sampled_xml_classes": sorted(sample_classes),
-        "detected_format": (
-            "pascal_voc_xml" if xml_files else ("text_or_unknown" if txt_files else "unrecognized")
-        ),
+        "sampled_classes": sorted(sample_classes),
+        "detected_format": detected_format,
         "notes": (
             "Verify mirror provenance and class-name consistency before building train/val/test splits."
         ),
     }
+
+
+def _build_gc10_from_coco(
+    root: Path,
+    coco_files: list[Path],
+    *,
+    dataset_version: str,
+    license_reference: str,
+    license_status: str,
+    inspect_images: bool,
+    compute_sha256: bool,
+) -> list[ManifestRecord]:
+    records: list[ManifestRecord] = []
+    for coco_file in coco_files:
+        split_dir = coco_file.parent
+        raw_split = split_dir.name if split_dir != root else None
+        official_split = "val" if raw_split == "valid" else raw_split
+        rel_ann = coco_file.relative_to(root).as_posix()
+        ann_digest = file_sha256(coco_file) if compute_sha256 else None
+        parsed = _parse_coco_file(coco_file)
+        categories: dict[int, str] = parsed["categories"]
+        valid_cat_ids = set(categories.keys())
+
+        for img_id, img_meta in sorted(parsed["images"].items()):
+            file_name = str(img_meta["file_name"])
+            img_path = split_dir / file_name
+            rel_img = (
+                img_path.relative_to(root).as_posix()
+                if img_path.is_file()
+                else (split_dir.relative_to(root) / file_name).as_posix()
+            )
+            parent_id = _extract_gc10_parent_id(file_name)
+            warnings: list[str] = []
+            status = "pending"
+            width = int(img_meta.get("width") or 0) or None
+            height = int(img_meta.get("height") or 0) or None
+            channels: int | None = None
+            size_bytes: int | None = None
+            img_digest: str | None = None
+
+            if not img_path.is_file():
+                warnings.append("missing_image_file")
+                status = "error"
+            else:
+                size_bytes = img_path.stat().st_size
+                if inspect_images:
+                    ok, meta = inspect_image(img_path)
+                    if ok:
+                        actual_w, actual_h = int(meta["width"]), int(meta["height"])
+                        if width and height and (width != actual_w or height != actual_h):
+                            warnings.append(
+                                f"coco_dimension_mismatch:json={width}x{height}_img={actual_w}x{actual_h}"
+                            )
+                        width, height = actual_w, actual_h
+                        channels = int(meta["channels"])
+                        status = "valid"
+                    else:
+                        warnings.append(f"corrupted_image:{meta.get('error', 'unknown')}")
+                        status = "error"
+                if compute_sha256:
+                    img_digest = file_sha256(img_path)
+
+            boxes: list[BoundingBox] = parsed["boxes_by_image"].get(img_id, [])
+            class_ids = sorted({b.class_id for b in boxes})
+            class_names = sorted({str(b.label or b.class_id) for b in boxes})
+            seen_boxes: set[tuple[str, float, float, float, float]] = set()
+            for box in boxes:
+                bkey = (str(box.class_id), box.x_min, box.y_min, box.x_max, box.y_max)
+                if bkey in seen_boxes:
+                    warnings.append(f"duplicate_bbox:{box.class_id}")
+                else:
+                    seen_boxes.add(bkey)
+                if box.class_id not in valid_cat_ids:
+                    warnings.append(f"unknown_category_id:{box.class_id}")
+                    status = "error"
+                if width and height:
+                    for issue in validate_bounding_box(box, width, height, valid_cat_ids):
+                        warnings.append(f"bbox_issue:{box.class_id}:{issue}")
+                        if issue in {"non_finite_coordinate", "non_positive_box_size"}:
+                            status = "error"
+
+            if warnings and status in {"pending", "valid"}:
+                status = "warning"
+
+            split_tag = official_split or "root"
+            records.append(
+                ManifestRecord(
+                    sample_id=f"gc10_det:{split_tag}:{Path(file_name).stem}",
+                    dataset_id="gc10_det",
+                    dataset_version=dataset_version,
+                    source_image_id=file_name,
+                    parent_image_id=parent_id,
+                    relative_image_path=rel_img,
+                    relative_annotation_path=rel_ann,
+                    width=width,
+                    height=height,
+                    channels=channels,
+                    file_size_bytes=size_bytes,
+                    sha256=img_digest,
+                    annotation_sha256=ann_digest,
+                    annotation_type="bbox_coco",
+                    class_ids=class_ids,
+                    class_names=class_names,
+                    annotation_count=len(boxes),
+                    has_defect=len(boxes) > 0,
+                    split=official_split,
+                    official_split=official_split,
+                    assigned_split=official_split,
+                    group_id=None,
+                    augmentation_status="raw_original",
+                    source_domain="gc10_industrial_strip",
+                    license_reference=license_reference,
+                    license_status=license_status,
+                    validation_status=status,
+                    warnings=warnings,
+                )
+            )
+    return sorted(records, key=lambda r: r.sample_id)
 
 
 def build_gc10_manifest(
@@ -154,10 +323,22 @@ def build_gc10_manifest(
     inspect_images: bool = False,
     compute_sha256: bool = False,
 ) -> list[ManifestRecord]:
-    """Build normalized ``ManifestRecord`` entries from a GC10-DET directory with VOC XMLs."""
+    """Build normalized ``ManifestRecord`` entries from GC10-DET COCO JSON or VOC XML layout."""
     root = Path(extracted_dir).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"GC10-DET directory not found: {root}")
+
+    coco_files = sorted(root.rglob("_annotations.coco.json"))
+    if coco_files:
+        return _build_gc10_from_coco(
+            root,
+            coco_files,
+            dataset_version=dataset_version,
+            license_reference=license_reference,
+            license_status=license_status,
+            inspect_images=inspect_images,
+            compute_sha256=compute_sha256,
+        )
 
     xml_files = sorted(root.rglob("*.xml"))
     by_name, by_stem = _index_images(root)
@@ -285,7 +466,6 @@ def build_gc10_manifest(
             )
         )
 
-    # Also register images with no matching XML (orphan images / potential normal samples)
     for img_path in sorted(by_name.values()):
         if img_path in matched_images:
             continue
@@ -332,7 +512,6 @@ def build_gc10_manifest(
             )
         )
 
-    # Deduplicate sample_ids deterministically if stem collided across subdirs
     seen: dict[str, int] = {}
     for rec in records:
         if rec.sample_id in seen:

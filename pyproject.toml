@@ -51,6 +51,15 @@ notebook = [
     "seaborn>=0.13",
     "opencv-python-headless>=4.8",
 ]
+# Colab computer-vision extras intentionally omit torch/CUDA so Colab's preinstalled stack is preserved.
+colab = [
+    "opencv-python-headless>=4.8",
+    "matplotlib>=3.7",
+    "seaborn>=0.13",
+    "nbformat>=5.9",
+    "kaggle>=1.6",
+    "roboflow>=1.1",
+]
 dev = [
     "pytest>=7.4",
     "ruff>=0.4",

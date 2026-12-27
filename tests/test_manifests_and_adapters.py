@@ -121,6 +121,34 @@ def test_gc10_manifest_adapter_valid_and_invalid_boxes(tmp_path: Path) -> None:
     assert "missing_image_file" in by_id["gc10_det:nope"].warnings
 
 
+def test_gc10_manifest_adapter_coco_format(tmp_path: Path) -> None:
+    (tmp_path / "train").mkdir()
+    Image.fromarray(np.zeros((100, 200, 3), dtype=np.uint8)).save(
+        tmp_path / "train" / "img_01_001_jpg.rf.abc123.jpg"
+    )
+    payload = {
+        "images": [
+            {
+                "id": 1,
+                "file_name": "img_01_001_jpg.rf.abc123.jpg",
+                "width": 200,
+                "height": 100,
+            }
+        ],
+        "categories": [{"id": 1, "name": "punching"}],
+        "annotations": [{"id": 10, "image_id": 1, "category_id": 1, "bbox": [10, 20, 40, 30]}],
+    }
+    (tmp_path / "train" / "_annotations.coco.json").write_text(
+        json.dumps(payload), encoding="utf-8"
+    )
+    recs = build_dataset_manifest("gc10_det", tmp_path, inspect_images=True)
+    assert len(recs) == 1
+    assert recs[0].annotation_type == "bbox_coco"
+    assert recs[0].official_split == "train"
+    assert recs[0].parent_image_id == "img_01_001_jpg"
+    assert recs[0].class_names == ["punching"]
+
+
 def test_neu_det_coco_and_voc_manifests(tmp_path: Path) -> None:
     coco_root = tmp_path / "neu_coco"
     (coco_root / "train").mkdir(parents=True)

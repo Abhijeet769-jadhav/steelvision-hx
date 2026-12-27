@@ -1,0 +1,21 @@
+# Optional physical optical calibration metadata for SteelVision-HX.
+# DO NOT populate estimated values for public datasets (Severstal, GC10-DET, NEU-DET, SD-saliency).
+# Leave unknown fields as null; the calibration module returns "UNKNOWN" rather than guessing.
+
+calibration:
+  dataset_or_rig_id: "uncalibrated_template"
+  sensor_width_px: null
+  sensor_height_px: null
+  field_width_mm: null
+  field_height_mm: null
+  lens: null
+  working_distance_mm: null
+  conveyor_speed_mm_per_s: null
+  exposure_seconds: null
+  frame_rate_fps: null
+  calibration_date: null
+  calibration_method: null
+  notes: >
+    A nominal 0.5 mm defect target cannot be verified without calibrated camera optics,
+    controlled illumination, exposure/motion-blur verification, and representative physical
+    defect artifacts tested at production line speed.

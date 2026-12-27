@@ -1,8 +1,16 @@
-"""Path resolution and safety helpers."""
+"""Cross-platform path resolution and safety helpers."""
 
 from __future__ import annotations
 
-from pathlib import Path
+import os
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
+
+
+def is_foreign_path(path: PurePath) -> bool:
+    """Return True if ``path`` targets a different OS path flavor than the current host."""
+    if os.name == "nt":
+        return isinstance(path, PurePosixPath) and not isinstance(path, Path)
+    return isinstance(path, PureWindowsPath) and not isinstance(path, Path)
 
 
 def ensure_dir(path: str | Path) -> Path:
@@ -32,9 +40,22 @@ def find_repo_root(start: str | Path | None = None) -> Path:
     return current
 
 
-def dataset_subdir(root: str | Path, dataset_id: str, version: str | None = None) -> Path:
-    """Build a canonical dataset subdirectory ``<root>/<dataset_id>[/<version>]``."""
-    path = Path(root) / dataset_id
+def dataset_subdir(
+    root: str | PurePath,
+    dataset_id: str,
+    version: str | None = None,
+) -> PurePath:
+    """Build ``<root>/<dataset_id>[/<version>]`` while preserving POSIX/Windows path flavor."""
+    if isinstance(root, (PurePosixPath, PureWindowsPath, Path)):
+        path: PurePath = root / dataset_id
+    else:
+        raw = str(root)
+        if raw.startswith("/"):
+            path = PurePosixPath(raw) / dataset_id
+        elif len(raw) >= 2 and raw[1] == ":":
+            path = PureWindowsPath(raw) / dataset_id
+        else:
+            path = Path(raw) / dataset_id
     if version:
         path = path / version
     return path

@@ -2,9 +2,10 @@
 # All values can be overridden by environment variables:
 #   PROJECT_ROOT, DATA_ROOT, RAW_DATA_ROOT, EXTRACTED_DATA_ROOT,
 #   PROCESSED_DATA_ROOT, MANIFEST_ROOT, SPLIT_ROOT, OUTPUT_ROOT,
-#   CACHE_ROOT, REPORT_ROOT, STEELVISION_WORKSPACE, STEELVISION_DATA_ROOT
+#   CACHE_ROOT, REPORT_ROOT, STEELVISION_WORKSPACE
 #
-# Never hardcode personal machine paths here. Relative paths resolve against PROJECT_ROOT.
+# Each profile declares a path_flavor ("native", "windows", or "posix") so POSIX Colab paths
+# never turn into C:\content\... on Windows dry-runs and Windows paths never break on Linux.
 
 active_profile: local
 
@@ -16,6 +17,7 @@ safety:
 
 profiles:
   local:
+    path_flavor: native
     project_root: "."
     data_root: "data"
     raw_data_root: "data/raw"
@@ -28,64 +30,68 @@ profiles:
     report_root: "reports"
 
   local_windows:
-    # Override DATA_ROOT to a higher-capacity drive (e.g. D:\steelvision-data) before real downloads.
+    # Preferred local dataset storage separate from nearly full C: repository workspace.
+    path_flavor: windows
     project_root: "."
-    data_root: "data"
-    raw_data_root: "data/raw"
-    extracted_data_root: "data/extracted"
-    processed_data_root: "data/processed"
-    manifest_root: "data/manifests"
-    split_root: "data/splits"
-    output_root: "outputs"
-    cache_root: "data/cache"
-    report_root: "reports"
+    data_root: "D:/steelvision-data"
+    raw_data_root: "D:/steelvision-data/raw"
+    extracted_data_root: "D:/steelvision-data/extracted"
+    processed_data_root: "D:/steelvision-data/processed"
+    manifest_root: "D:/steelvision-data/manifests"
+    split_root: "D:/steelvision-data/splits"
+    output_root: "D:/steelvision-data/outputs"
+    cache_root: "D:/steelvision-data/cache"
+    report_root: "D:/steelvision-data/reports"
 
   colab:
-    # Google Drive persistent storage (mounted interactively at /content/drive)
-    # Runtime-local SSD working area: /content/steelvision-work
+    # Hybrid Colab profile: persistent raw/manifests/reports on Drive + fast extraction on SSD.
+    path_flavor: posix
     project_root: "/content/steelvision-hx"
-    data_root: "/content/drive/MyDrive/SteelVision-HX/datasets"
-    raw_data_root: "/content/drive/MyDrive/SteelVision-HX/datasets/raw"
-    extracted_data_root: "/content/steelvision-work/extracted"
-    processed_data_root: "/content/drive/MyDrive/SteelVision-HX/datasets/processed"
-    manifest_root: "/content/drive/MyDrive/SteelVision-HX/datasets/manifests"
-    split_root: "/content/drive/MyDrive/SteelVision-HX/datasets/splits"
+    data_root: "/content/drive/MyDrive/SteelVision-HX/data"
+    raw_data_root: "/content/drive/MyDrive/SteelVision-HX/data/raw"
+    extracted_data_root: "/content/steelvision-data/extracted"
+    processed_data_root: "/content/drive/MyDrive/SteelVision-HX/data/processed"
+    manifest_root: "/content/drive/MyDrive/SteelVision-HX/data/manifests"
+    split_root: "/content/drive/MyDrive/SteelVision-HX/data/splits"
     output_root: "/content/drive/MyDrive/SteelVision-HX/experiments"
-    cache_root: "/content/steelvision-work/cache"
-    report_root: "/content/drive/MyDrive/SteelVision-HX/reports"
-    runtime_work_root: "/content/steelvision-work"
+    cache_root: "/content/steelvision-data/cache"
+    report_root: "/content/drive/MyDrive/SteelVision-HX/data/reports"
+    runtime_work_root: "/content/steelvision-data"
     drive_root: "/content/drive/MyDrive/SteelVision-HX"
 
   colab_runtime:
-    # Ephemeral Colab SSD workspace (fast I/O; does not persist after session ends)
+    # Ephemeral high-I/O Colab SSD workspace (does not persist across session resets).
+    path_flavor: posix
     project_root: "/content/steelvision-hx"
-    data_root: "/content/steelvision-work/datasets"
-    raw_data_root: "/content/steelvision-work/datasets/raw"
-    extracted_data_root: "/content/steelvision-work/datasets/extracted"
-    processed_data_root: "/content/steelvision-work/datasets/processed"
-    manifest_root: "/content/steelvision-work/datasets/manifests"
-    split_root: "/content/steelvision-work/datasets/splits"
-    output_root: "/content/steelvision-work/experiments"
-    cache_root: "/content/steelvision-work/cache"
-    report_root: "/content/steelvision-work/reports"
-    runtime_work_root: "/content/steelvision-work"
+    data_root: "/content/steelvision-data"
+    raw_data_root: "/content/steelvision-data/raw"
+    extracted_data_root: "/content/steelvision-data/extracted"
+    processed_data_root: "/content/steelvision-data/processed"
+    manifest_root: "/content/steelvision-data/manifests"
+    split_root: "/content/steelvision-data/splits"
+    output_root: "/content/steelvision-data/outputs"
+    cache_root: "/content/steelvision-data/cache"
+    report_root: "/content/steelvision-data/reports"
+    runtime_work_root: "/content/steelvision-data"
 
   colab_drive:
-    # Full persistent storage on Google Drive (uses STEELVISION_DRIVE_ROOT or MyDrive/SteelVision-HX)
+    # Full persistent storage on Google Drive (requires STEELVISION_WORKSPACE env var).
+    path_flavor: posix
     project_root: "${STEELVISION_WORKSPACE}"
-    data_root: "/content/drive/MyDrive/SteelVision-HX/datasets"
-    raw_data_root: "/content/drive/MyDrive/SteelVision-HX/datasets/raw"
-    extracted_data_root: "/content/drive/MyDrive/SteelVision-HX/datasets/extracted"
-    processed_data_root: "/content/drive/MyDrive/SteelVision-HX/datasets/processed"
-    manifest_root: "/content/drive/MyDrive/SteelVision-HX/datasets/manifests"
-    split_root: "/content/drive/MyDrive/SteelVision-HX/datasets/splits"
-    output_root: "/content/drive/MyDrive/SteelVision-HX/experiments"
+    data_root: "/content/drive/MyDrive/SteelVision-HX/data"
+    raw_data_root: "/content/drive/MyDrive/SteelVision-HX/data/raw"
+    extracted_data_root: "/content/drive/MyDrive/SteelVision-HX/data/extracted"
+    processed_data_root: "/content/drive/MyDrive/SteelVision-HX/data/processed"
+    manifest_root: "/content/drive/MyDrive/SteelVision-HX/data/manifests"
+    split_root: "/content/drive/MyDrive/SteelVision-HX/data/splits"
+    output_root: "/content/drive/MyDrive/SteelVision-HX/data/checkpoints"
     cache_root: "/content/drive/MyDrive/SteelVision-HX/cache"
-    report_root: "/content/drive/MyDrive/SteelVision-HX/reports"
+    report_root: "/content/drive/MyDrive/SteelVision-HX/data/reports"
     drive_root: "/content/drive/MyDrive/SteelVision-HX"
 
   test:
     # Placeholder relative roots; tests always override with tmp_path fixtures.
+    path_flavor: native
     project_root: "."
     data_root: "data_test"
     raw_data_root: "data_test/raw"

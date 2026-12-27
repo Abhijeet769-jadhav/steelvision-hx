@@ -1,4 +1,4 @@
-"""YAML configuration loader with safe environment variable overrides."""
+"""YAML configuration loader with cross-platform path flavor protection and env overrides."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import yaml
 
-from steelvision.utils.paths import find_repo_root
+from steelvision.utils.paths import find_repo_root, is_foreign_path
 
 STORAGE_ENV_MAP: dict[str, str] = {
     "project_root": "PROJECT_ROOT",
@@ -27,10 +27,11 @@ STORAGE_ENV_MAP: dict[str, str] = {
 }
 
 _ENV_PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_VALID_FLAVORS = frozenset({"native", "posix", "windows"})
 
 
 class ConfigError(ValueError):
-    """Raised when configuration files are missing or invalid."""
+    """Raised when configuration files are missing, unsafe, or invalid."""
 
 
 def expand_env_placeholders(value: str, environ: Mapping[str, str], field_name: str) -> str:
@@ -47,6 +48,38 @@ def expand_env_placeholders(value: str, environ: Mapping[str, str], field_name: 
         return resolved
 
     return _ENV_PLACEHOLDER_RE.sub(_replace, value)
+
+
+def _check_no_traversal(raw_value: str, field_name: str) -> None:
+    normalized = raw_value.replace("\\", "/")
+    parts = PurePosixPath(normalized).parts
+    if ".." in parts:
+        raise ConfigError(
+            f"Storage field '{field_name}' must not contain path traversal ('..'): {raw_value!r}"
+        )
+
+
+def _make_typed_path(value: str, base: PurePath, flavor: str) -> PurePath:
+    """Construct a host-safe path preserving POSIX/Windows semantics without false resolution."""
+    if flavor == "posix":
+        p = PurePosixPath(value.replace("\\", "/"))
+        if p.is_absolute():
+            return Path(str(p)) if os.name != "nt" else p
+        joined = PurePosixPath(base.as_posix()) / p
+        return Path(str(joined)) if os.name != "nt" else joined
+
+    if flavor == "windows":
+        win_p = PureWindowsPath(value)
+        if win_p.is_absolute() or (len(value) >= 2 and value[1] == ":"):
+            return Path(str(win_p)) if os.name == "nt" else win_p
+        joined_w = PureWindowsPath(str(base)) / win_p
+        return Path(str(joined_w)) if os.name == "nt" else joined_w
+
+    # native flavor
+    native = Path(value)
+    if native.is_absolute():
+        return native
+    return (Path(str(base)) / native).resolve()
 
 
 def load_yaml(path: str | Path) -> dict[str, Any]:
@@ -70,27 +103,35 @@ class StorageConfig:
     """Resolved storage paths and safety defaults for a runtime profile."""
 
     profile: str
-    project_root: Path
-    data_root: Path
-    raw_data_root: Path
-    extracted_data_root: Path
-    processed_data_root: Path
-    manifest_root: Path
-    split_root: Path
-    output_root: Path
-    cache_root: Path
-    report_root: Path
-    runtime_work_root: Path | None = None
-    drive_root: Path | None = None
+    project_root: PurePath
+    data_root: PurePath
+    raw_data_root: PurePath
+    extracted_data_root: PurePath
+    processed_data_root: PurePath
+    manifest_root: PurePath
+    split_root: PurePath
+    output_root: PurePath
+    cache_root: PurePath
+    report_root: PurePath
+    runtime_work_root: PurePath | None = None
+    drive_root: PurePath | None = None
+    path_flavor: str = "native"
+    configured_paths: dict[str, str] = field(default_factory=dict)
     minimum_free_gb: float = 2.0
     overwrite_existing: bool = False
     verify_checksums: bool = True
     safe_extraction: bool = True
 
+    @property
+    def is_host_compatible(self) -> bool:
+        """Return False when this profile targets a different OS path flavor than the host."""
+        return not is_foreign_path(self.raw_data_root)
+
     def as_dict(self) -> dict[str, str | None]:
         """Return a JSON-serializable dictionary representation of resolved paths."""
         return {
             "profile": self.profile,
+            "path_flavor": self.path_flavor,
             "project_root": str(self.project_root),
             "data_root": str(self.data_root),
             "raw_data_root": str(self.raw_data_root),
@@ -106,20 +147,26 @@ class StorageConfig:
         }
 
     def ensure_directories(self) -> list[Path]:
-        """Create configured storage directories if missing and return created/existing paths."""
+        """Create configured storage directories on a compatible host OS."""
+        if not self.is_host_compatible:
+            raise ConfigError(
+                f"Refusing to create directories for profile '{self.profile}' "
+                f"(path_flavor='{self.path_flavor}') on host OS '{os.name}'. "
+                "Use a host-compatible profile or run on Google Colab/Linux."
+            )
         targets = [
-            self.data_root,
-            self.raw_data_root,
-            self.extracted_data_root,
-            self.processed_data_root,
-            self.manifest_root,
-            self.split_root,
-            self.output_root,
-            self.cache_root,
-            self.report_root,
+            Path(str(self.data_root)),
+            Path(str(self.raw_data_root)),
+            Path(str(self.extracted_data_root)),
+            Path(str(self.processed_data_root)),
+            Path(str(self.manifest_root)),
+            Path(str(self.split_root)),
+            Path(str(self.output_root)),
+            Path(str(self.cache_root)),
+            Path(str(self.report_root)),
         ]
         if self.runtime_work_root is not None:
-            targets.append(self.runtime_work_root)
+            targets.append(Path(str(self.runtime_work_root)))
         for target in targets:
             target.mkdir(parents=True, exist_ok=True)
         return targets
@@ -143,20 +190,13 @@ class ProjectConfig:
     verification: dict[str, Any] = field(default_factory=dict)
 
 
-def _resolve_path(value: str | Path, base: Path) -> Path:
-    path = Path(value)
-    if path.is_absolute():
-        return path
-    return (base / path).resolve()
-
-
 def load_storage_config(
     config_path: str | Path | None = None,
     profile: str | None = None,
     env: Mapping[str, str] | None = None,
     repo_root: str | Path | None = None,
 ) -> StorageConfig:
-    """Load storage configuration for the chosen profile with env var overrides."""
+    """Load storage configuration preserving POSIX/Windows path flavors and env overrides."""
     environ: Mapping[str, str] = os.environ if env is None else env
     base_repo = Path(repo_root).resolve() if repo_root is not None else find_repo_root()
     cfg_file = (
@@ -179,18 +219,34 @@ def load_storage_config(
     if not isinstance(profile_cfg, dict):
         raise ConfigError(f"Profile '{selected_profile}' must be a mapping in {cfg_file}")
 
+    flavor = str(profile_cfg.get("path_flavor", "native")).lower()
+    if flavor not in _VALID_FLAVORS:
+        raise ConfigError(
+            f"Invalid path_flavor '{flavor}' in profile '{selected_profile}'. "
+            f"Expected one of {sorted(_VALID_FLAVORS)}."
+        )
+
     safety_cfg = data.get("safety", {}) or {}
+    configured_paths: dict[str, str] = {}
 
     raw_project_root = environ.get(STORAGE_ENV_MAP["project_root"]) or profile_cfg.get(
         "project_root"
     )
     if not raw_project_root:
         raise ConfigError(f"Profile '{selected_profile}' is missing required field 'project_root'.")
-    project_root = _resolve_path(
-        expand_env_placeholders(str(raw_project_root), environ, "project_root"), base_repo
+    configured_paths["project_root"] = str(raw_project_root)
+    expanded_project_root = expand_env_placeholders(str(raw_project_root), environ, "project_root")
+    _check_no_traversal(expanded_project_root, "project_root")
+    # Relative project_root resolves against repo root for native/host-matching profiles
+    project_root = _make_typed_path(
+        expanded_project_root,
+        base_repo
+        if (flavor == "native" or (flavor == "windows" and os.name == "nt"))
+        else PurePosixPath("."),
+        flavor,
     )
 
-    resolved: dict[str, Path] = {}
+    resolved: dict[str, PurePath] = {}
     for field_name, env_var in STORAGE_ENV_MAP.items():
         if field_name == "project_root":
             continue
@@ -200,11 +256,25 @@ def load_storage_config(
                 f"Profile '{selected_profile}' is missing required storage field '{field_name}' "
                 f"(and environment variable {env_var} is unset)."
             )
+        configured_paths[field_name] = str(raw_value)
         expanded = expand_env_placeholders(str(raw_value), environ, field_name)
-        resolved[field_name] = _resolve_path(expanded, project_root)
+        _check_no_traversal(expanded, field_name)
+        resolved[field_name] = _make_typed_path(expanded, project_root, flavor)
 
     runtime_work = profile_cfg.get("runtime_work_root")
     drive_root = profile_cfg.get("drive_root")
+    runtime_work_path: PurePath | None = None
+    drive_root_path: PurePath | None = None
+    if runtime_work:
+        configured_paths["runtime_work_root"] = str(runtime_work)
+        exp_rw = expand_env_placeholders(str(runtime_work), environ, "runtime_work_root")
+        _check_no_traversal(exp_rw, "runtime_work_root")
+        runtime_work_path = _make_typed_path(exp_rw, project_root, flavor)
+    if drive_root:
+        configured_paths["drive_root"] = str(drive_root)
+        exp_dr = expand_env_placeholders(str(drive_root), environ, "drive_root")
+        _check_no_traversal(exp_dr, "drive_root")
+        drive_root_path = _make_typed_path(exp_dr, project_root, flavor)
 
     return StorageConfig(
         profile=str(selected_profile),
@@ -218,21 +288,10 @@ def load_storage_config(
         output_root=resolved["output_root"],
         cache_root=resolved["cache_root"],
         report_root=resolved["report_root"],
-        runtime_work_root=(
-            _resolve_path(
-                expand_env_placeholders(str(runtime_work), environ, "runtime_work_root"),
-                project_root,
-            )
-            if runtime_work
-            else None
-        ),
-        drive_root=(
-            _resolve_path(
-                expand_env_placeholders(str(drive_root), environ, "drive_root"), project_root
-            )
-            if drive_root
-            else None
-        ),
+        runtime_work_root=runtime_work_path,
+        drive_root=drive_root_path,
+        path_flavor=flavor,
+        configured_paths=configured_paths,
         minimum_free_gb=float(safety_cfg.get("minimum_free_gb", 2.0)),
         overwrite_existing=bool(safety_cfg.get("overwrite_existing", False)),
         verify_checksums=bool(safety_cfg.get("verify_checksums", True)),

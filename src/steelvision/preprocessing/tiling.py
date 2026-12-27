@@ -236,3 +236,78 @@ def reconstruct_from_tiles(tiles: list[TileRecord]) -> np.ndarray:
     if np.issubdtype(sample.dtype, np.integer):
         return np.clip(np.round(cropped), 0, 255).astype(sample.dtype)
     return cropped.astype(sample.dtype)
+
+
+def reconstruct_mask_from_tiles(tiles: list[TileRecord]) -> np.ndarray:
+    """Reconstruct a discrete 2D segmentation mask from overlapping tiles (no averaging)."""
+    if not tiles or any(t.mask is None for t in tiles):
+        raise ValueError("All tiles must carry a non-null 2D mask to reconstruct a mask.")
+    ref = tiles[0]
+    assert ref.mask is not None
+    pad_h = max(t.y_offset + t.tile_height for t in tiles)
+    pad_w = max(t.x_offset + t.tile_width for t in tiles)
+    canvas = np.zeros((pad_h, pad_w), dtype=ref.mask.dtype)
+    for tile in tiles:
+        assert tile.mask is not None
+        y0, y1 = tile.y_offset, tile.y_offset + tile.tile_height
+        x0, x1 = tile.x_offset, tile.x_offset + tile.tile_width
+        canvas[y0:y1, x0:x1] = np.maximum(canvas[y0:y1, x0:x1], tile.mask)
+    return canvas[: ref.original_height, : ref.original_width]
+
+
+def tile_split_inheritance(tile: TileRecord, parent_split: str | None) -> dict[str, Any]:
+    """Return provenance metadata proving a tile inherits its parent image's split."""
+    return {
+        "parent_image_id": tile.parent_image_id,
+        "tile_index": tile.tile_index,
+        "inherited_split": parent_split,
+        "x_offset": tile.x_offset,
+        "y_offset": tile.y_offset,
+    }
+
+
+def summarize_tiling(
+    tiles: list[TileRecord],
+    *,
+    total_source_annotations: int = 0,
+    reconstruction_error: float | None = None,
+) -> dict[str, Any]:
+    """Compute Phase 2.0 tiling verification metrics across a list of ``TileRecord`` items."""
+    tile_count = len(tiles)
+    source_ids = {t.parent_image_id for t in tiles}
+    positive_tiles = 0
+    retained_annotations = 0
+    invalid_boxes = 0
+
+    for tile in tiles:
+        has_mask_pos = tile.mask is not None and bool(np.any(tile.mask > 0))
+        has_box_pos = tile.boxes is not None and len(tile.boxes) > 0
+        if has_mask_pos or has_box_pos:
+            positive_tiles += 1
+        if tile.boxes is not None:
+            retained_annotations += len(tile.boxes)
+            for b in tile.boxes:
+                if (
+                    b.x_min < 0
+                    or b.y_min < 0
+                    or b.x_max > tile.tile_width
+                    or b.y_max > tile.tile_height
+                    or b.width <= 0
+                    or b.height <= 0
+                ):
+                    invalid_boxes += 1
+
+    empty_tiles = tile_count - positive_tiles
+    return {
+        "source_image_count": len(source_ids),
+        "tile_count": tile_count,
+        "empty_tile_ratio": round(empty_tiles / tile_count, 4) if tile_count else 0.0,
+        "positive_tile_ratio": round(positive_tiles / tile_count, 4) if tile_count else 0.0,
+        "retained_annotation_ratio": (
+            round(retained_annotations / total_source_annotations, 4)
+            if total_source_annotations > 0
+            else None
+        ),
+        "reconstruction_error": reconstruction_error,
+        "invalid_transformed_annotation_count": invalid_boxes,
+    }

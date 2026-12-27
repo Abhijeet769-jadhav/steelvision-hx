@@ -106,14 +106,21 @@ def save_manifest_jsonl(
     output_path: str | Path,
     *,
     validate: bool = False,
+    sort_records: bool = True,
 ) -> Path:
-    """Atomically write ``ManifestRecord`` items as newline-delimited JSON."""
+    """Atomically write deterministically ordered ``ManifestRecord`` items as JSONL."""
+    ordered = sorted(records, key=lambda r: r.sample_id) if sort_records else records
     if validate:
-        issues = validate_manifest_collection(records)
+        issues = validate_manifest_collection(ordered)
         if issues:
             raise ValueError(f"Manifest validation failed ({len(issues)} issues): {issues[:5]}")
-    lines = [json.dumps(record.to_dict(), ensure_ascii=False) + "\n" for record in records]
+    lines = [json.dumps(record.to_dict(), ensure_ascii=False) + "\n" for record in ordered]
     return _atomic_write_text(Path(output_path), "".join(lines))
+
+
+def compute_manifest_sha256(manifest_path: str | Path) -> str:
+    """Return the streaming SHA-256 hex digest of a saved manifest file."""
+    return file_sha256(manifest_path)
 
 
 def load_manifest_jsonl(

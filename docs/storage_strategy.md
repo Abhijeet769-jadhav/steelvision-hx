@@ -1,60 +1,33 @@
-# Storage Strategy
+# Storage Strategy (Phase 2.0 — Cross-Platform)
 
-## Google Drive (Persistent Canonical Storage)
+Each profile in `configs/storage.yaml` declares an explicit `path_flavor` (`native`, `windows`, or `posix`):
+- POSIX Colab paths (`/content/...`) stay `PurePosixPath` on Windows dry-runs and never convert into `C:\content\...`.
+- Foreign-OS profiles raise `ConfigError` on `ensure_directories()` and skip local disk probing (`free_gb=foreign_os_not_probed`).
 
-```text
-MyDrive/SteelVision-HX/
-├── workspace/steelvision-hx/             # Optional repo copy before Git remote exists
-├── incoming/                             # User-uploaded archives before import
-│   ├── severstal/
-│   ├── gc10_det/
-│   ├── neu_det/
-│   └── sd_saliency/
-├── datasets/
-│   ├── raw/<dataset_id>/<version>/       # Original archives + acquisition_receipt.json
-│   ├── extracted/<dataset_id>/<version>/ # Used only by colab_drive profile
-│   ├── processed/<dataset_id>/<version>/ # Future processed datasets (Phase 2+)
-│   ├── manifests/<dataset_id>/           # Unified JSONL/CSV manifests
-│   └── splits/<dataset_id>/              # Deterministic split manifests
-├── cache/
-├── experiments/                          # Logs, checkpoints, metrics (Phase 2+)
-├── reports/data_quality/<dataset_id>/    # Integrity JSON/MD, CSVs, figures
-├── checkpoints/
-├── exports/
-└── backups/
-```
+## Profiles
 
-## Google Colab Runtime SSD (Fast Ephemeral Working Area)
+| Profile | `path_flavor` | `data_root` | Purpose |
+|---|---|---|---|
+| `local` | `native` | `<repo>/data` | Lightweight offline testing / dev |
+| `local_windows` | `windows` | `D:/steelvision-data` | Preferred local dataset storage (keeps nearly full `C:` clean) |
+| `colab` | `posix` | `/content/drive/MyDrive/SteelVision-HX/data` | Hybrid: persistent Drive + fast extraction on `/content/steelvision-data/extracted` |
+| `colab_runtime` | `posix` | `/content/steelvision-data` | Fast ephemeral Colab SSD |
+| `colab_drive` | `posix` | `/content/drive/MyDrive/SteelVision-HX/data` | Full persistent Drive (requires `STEELVISION_WORKSPACE`) |
+| `test` | `native` | `<repo>/data_test` | Placeholder roots (tests use `tmp_path`) |
 
-```text
-/content/steelvision-hx/                  # Code repository (if cloned/copied)
-/content/steelvision-work/
-├── extracted/<dataset_id>/<version>/     # Fast random reads (colab profile)
-└── cache/                                # Temporary caches
-```
+## Workspace Separation
 
-## Supported Storage Profiles (`configs/storage.yaml`)
-
-| Profile | Description |
-|---|---|
-| `local` | Relative paths under repo root (`data/`, `reports/`, `outputs/`) |
-| `local_windows` | Local Windows profile (override `DATA_ROOT` to a high-capacity drive before real downloads) |
-| `colab` | Recommended hybrid: persistent raw/manifests/reports on Drive + fast extracted cache on Colab SSD |
-| `colab_runtime` | Ephemeral Colab SSD only (fast, lost on runtime reset) |
-| `colab_drive` | Full persistence on Google Drive (requires `STEELVISION_WORKSPACE` env var) |
-| `test` | Relative placeholder roots (tests override with `tmp_path`) |
+Keep the Git repository workspace (`C:\Users\admin\steelvision-hx` locally or `/content/steelvision-hx` on Colab) separate from multi-gigabyte dataset storage (`D:/steelvision-data` or `/content/drive/MyDrive/SteelVision-HX/data`).
 
 ## Safety Defaults (`configs/storage.yaml`)
 
-- `minimum_free_gb: 2.0` (adjustable per command via `--safety-margin-gb`)
+- `minimum_free_gb: 2.0` (adjustable via `--safety-margin-gb`)
 - `overwrite_existing: false`
 - `verify_checksums: true`
 - `safe_extraction: true`
+- Relative storage config overrides reject `..` traversal.
 
-## Environment Variable Overrides
+## Local Disk Note (`2026-12-27`)
 
-`STEELVISION_PROFILE`, `STEELVISION_WORKSPACE`, `PROJECT_ROOT`, `DATA_ROOT`, `RAW_DATA_ROOT`, `EXTRACTED_DATA_ROOT`, `PROCESSED_DATA_ROOT`, `MANIFEST_ROOT`, `SPLIT_ROOT`, `OUTPUT_ROOT`, `CACHE_ROOT`, `REPORT_ROOT`.
-
-## Local Disk Note
-
-The machine inspected on `2026-12-27` had `8.44 GB` free on `C:` and `64.38 GB` free on `D:`. Do **not** download multi-gigabyte datasets to `C:`; override `DATA_ROOT` / `EXTRACTED_DATA_ROOT` to `D:\steelvision-data` or use Google Colab + Drive.
+- `C:` free: `~8.31 GB` (do **not** store real datasets here)
+- `D:` free: `~64.38 GB` (use `--storage-profile local_windows`)

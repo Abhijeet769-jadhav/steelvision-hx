@@ -8,12 +8,12 @@ task_types:
 source_url: "https://github.com/lvxiaoming2019/GC10-DET-Metallic-Surface-Defect-Datasets"
 candidate_mirrors:
   - "https://huggingface.co/datasets/lzhzj/gc10-det"
-selected_mirror: null
+selected_mirror: "https://huggingface.co/datasets/lzhzj/gc10-det"
 access_method: "manual_or_mirror"
-license: "Unspecified on GitHub repository (academic/research cited via Sensors 2020; mirrors often list CC BY 4.0 — unverified upstream)"
+license: "CC BY 4.0 (listed on Roboflow/HF mirror lzhzj/gc10-det v5; upstream GitHub repo license unspecified)"
 license_verified: false
 commercial_use_status: "requires_verification"
-annotation_format: "pascal_voc_xml"
+annotation_format: "coco_json"
 class_ids:
   - 1
   - 2

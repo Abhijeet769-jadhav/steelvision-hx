@@ -1,4 +1,4 @@
-"""Dataset acquisition orchestration (explicit, credential-safe, restartable)."""
+"""Dataset acquisition orchestration (explicit, credential-safe, cross-platform, restartable)."""
 
 from __future__ import annotations
 
@@ -8,16 +8,32 @@ import os
 import shutil
 import subprocess
 from dataclasses import asdict, dataclass
-from pathlib import Path
+from enum import Enum
+from pathlib import Path, PurePath
 
 from steelvision.data.extract import safe_extract
 from steelvision.data.registry import DatasetSpec
 from steelvision.utils.hashing import file_sha256
 from steelvision.utils.logging import get_logger
-from steelvision.utils.paths import dataset_subdir, ensure_dir
+from steelvision.utils.paths import dataset_subdir, ensure_dir, is_foreign_path
 from steelvision.utils.reproducibility import utc_now_iso
 
 logger = get_logger(__name__)
+
+
+class AcquisitionStatus(str, Enum):
+    """Explicit lifecycle statuses for dataset acquisition and verification."""
+
+    NOT_CONFIGURED = "NOT_CONFIGURED"
+    BLOCKED_CREDENTIALS = "BLOCKED_CREDENTIALS"
+    BLOCKED_LICENSE_ACCEPTANCE = "BLOCKED_LICENSE_ACCEPTANCE"
+    BLOCKED_STORAGE = "BLOCKED_STORAGE"
+    AVAILABLE_ARCHIVE = "AVAILABLE_ARCHIVE"
+    DOWNLOADED = "DOWNLOADED"
+    EXTRACTED = "EXTRACTED"
+    INVENTORIED = "INVENTORIED"
+    VERIFIED = "VERIFIED"
+    VERIFICATION_FAILED = "VERIFICATION_FAILED"
 
 
 class AcquisitionError(RuntimeError):
@@ -34,7 +50,7 @@ class AcquisitionReport:
 
     dataset_id: str
     dataset_version: str
-    status: str  # imported | downloaded | skipped_existing | failed
+    status: str  # imported | downloaded | skipped_existing | dry_run | failed
     source_method: str
     raw_dir: str
     extracted_dir: str
@@ -42,6 +58,7 @@ class AcquisitionReport:
     archive_size_bytes: int | None = None
     archive_sha256: str | None = None
     extracted_files: int | None = None
+    acquisition_status: str = AcquisitionStatus.NOT_CONFIGURED.value
     notes: str = ""
     timestamp: str = ""
 
@@ -49,9 +66,18 @@ class AcquisitionReport:
         return asdict(self)
 
 
-def check_disk_space(path: str | Path, required_gb: float | None) -> tuple[bool, float]:
-    """Check free disk space (GB) at ``path`` (or closest existing parent)."""
-    probe = Path(path).resolve()
+def check_disk_space(
+    path: str | PurePath,
+    required_gb: float | None,
+) -> tuple[bool | None, float | None]:
+    """Check free disk space (GB) on host-compatible paths only.
+
+    Returns ``(None, None)`` for foreign-OS paths (e.g., POSIX Colab paths inspected on Windows)
+    so dry-runs never report misleading local drive capacity.
+    """
+    if isinstance(path, PurePath) and is_foreign_path(path):
+        return None, None
+    probe = Path(str(path)).resolve()
     while not probe.exists() and probe.parent != probe:
         probe = probe.parent
     usage = shutil.disk_usage(probe)
@@ -82,19 +108,28 @@ def _write_receipt(raw_dir: Path, report: AcquisitionReport) -> None:
 def import_local_archive(
     spec: DatasetSpec,
     archive_path: str | Path,
-    raw_root: str | Path,
-    extracted_root: str | Path,
+    raw_root: str | PurePath,
+    extracted_root: str | PurePath,
     *,
     extract: bool = True,
     force: bool = False,
 ) -> AcquisitionReport:
     """Register/copy a user-provided local archive without modifying the source archive."""
+    if isinstance(raw_root, PurePath) and is_foreign_path(raw_root):
+        raise AcquisitionError(
+            f"Cannot write to foreign-OS raw_root '{raw_root}' on host OS '{os.name}'."
+        )
+    if isinstance(extracted_root, PurePath) and is_foreign_path(extracted_root):
+        raise AcquisitionError(
+            f"Cannot write to foreign-OS extracted_root '{extracted_root}' on host OS '{os.name}'."
+        )
+
     src_archive = Path(archive_path).resolve()
     if not src_archive.is_file():
         raise FileNotFoundError(f"Local archive not found: {src_archive}")
 
-    raw_dir = ensure_dir(dataset_subdir(raw_root, spec.id, spec.version))
-    extracted_dir = dataset_subdir(extracted_root, spec.id, spec.version)
+    raw_dir = ensure_dir(Path(str(dataset_subdir(raw_root, spec.id, spec.version))))
+    extracted_dir = Path(str(dataset_subdir(extracted_root, spec.id, spec.version)))
     dest_archive = raw_dir / src_archive.name
 
     if src_archive != dest_archive.resolve() and (not dest_archive.exists() or force):
@@ -106,10 +141,12 @@ def import_local_archive(
     size_bytes = dest_archive.stat().st_size
     digest = file_sha256(dest_archive)
     extracted_files: int | None = None
+    acq_status = AcquisitionStatus.AVAILABLE_ARCHIVE
 
     if extract:
         extraction = safe_extract(dest_archive, extracted_dir, force=force)
         extracted_files = extraction.extracted_files
+        acq_status = AcquisitionStatus.EXTRACTED
 
     report = AcquisitionReport(
         dataset_id=spec.id,
@@ -122,6 +159,7 @@ def import_local_archive(
         archive_size_bytes=size_bytes,
         archive_sha256=digest,
         extracted_files=extracted_files,
+        acquisition_status=acq_status.value,
         notes="Imported from user-provided local archive.",
         timestamp=utc_now_iso(),
     )
@@ -220,8 +258,8 @@ def _download_roboflow(spec: DatasetSpec, extracted_dir: Path) -> None:
 
 def acquire_dataset(
     spec: DatasetSpec,
-    raw_root: str | Path,
-    extracted_root: str | Path,
+    raw_root: str | PurePath,
+    extracted_root: str | PurePath,
     *,
     local_archive: str | Path | None = None,
     extract: bool = True,
@@ -231,12 +269,6 @@ def acquire_dataset(
     safety_margin_gb: float = 0.0,
 ) -> AcquisitionReport:
     """Acquire a registered dataset via local archive, Kaggle CLI, or Roboflow API."""
-    if not spec.enabled and not allow_disabled:
-        raise AcquisitionError(
-            f"Dataset '{spec.id}' is disabled by default in configs/datasets/{spec.id}.yaml. "
-            "Review its license and notes, then pass --allow-disabled only if authorized."
-        )
-
     raw_dir = dataset_subdir(raw_root, spec.id, spec.version)
     extracted_dir = dataset_subdir(extracted_root, spec.id, spec.version)
     required_gb = (
@@ -257,9 +289,22 @@ def acquire_dataset(
                 else has_roboflow_credentials()
             )
         )
+        if not spec.enabled and not allow_disabled:
+            acq_status = AcquisitionStatus.BLOCKED_LICENSE_ACCEPTANCE
+        elif local_archive is not None and Path(local_archive).is_file():
+            acq_status = AcquisitionStatus.AVAILABLE_ARCHIVE
+        elif enough is False:
+            acq_status = AcquisitionStatus.BLOCKED_STORAGE
+        elif not creds_ok:
+            acq_status = AcquisitionStatus.BLOCKED_CREDENTIALS
+        else:
+            acq_status = AcquisitionStatus.NOT_CONFIGURED
+
+        free_str = f"{free_gb:.2f}" if free_gb is not None else "foreign_os_not_probed"
+        disk_str = str(enough) if enough is not None else "not_checked_foreign_os"
         notes = (
-            f"DRY RUN: free_gb={free_gb:.2f}, required_gb={required_gb:.2f}, "
-            f"disk_ok={enough}, credentials_present={creds_ok}, source={spec.source_url}"
+            f"DRY RUN: free_gb={free_str}, required_gb={required_gb:.2f}, "
+            f"disk_ok={disk_str}, credentials_present={creds_ok}, source={spec.source_url}"
         )
         return AcquisitionReport(
             dataset_id=spec.id,
@@ -269,8 +314,15 @@ def acquire_dataset(
             raw_dir=str(raw_dir),
             extracted_dir=str(extracted_dir),
             archive_path=str(local_archive) if local_archive is not None else None,
+            acquisition_status=acq_status.value,
             notes=notes,
             timestamp=utc_now_iso(),
+        )
+
+    if not spec.enabled and not allow_disabled:
+        raise AcquisitionError(
+            f"Dataset '{spec.id}' is disabled by default in configs/datasets/{spec.id}.yaml. "
+            "Review its license and notes, then pass --allow-disabled only if authorized."
         )
 
     if local_archive is not None:
@@ -283,65 +335,78 @@ def acquire_dataset(
             force=force,
         )
 
-    raw_dir = ensure_dir(raw_dir)
-    if required_gb > 0 and not enough:
+    if is_foreign_path(raw_dir) or is_foreign_path(extracted_dir):
         raise AcquisitionError(
-            f"Insufficient disk space at {raw_dir}: {free_gb:.2f} GB free, "
+            f"Cannot execute live acquisition to foreign-OS path '{raw_dir}' on host OS '{os.name}'."
+        )
+
+    raw_host_dir = ensure_dir(Path(str(raw_dir)))
+    ext_host_dir = Path(str(extracted_dir))
+    if required_gb > 0 and enough is False:
+        raise AcquisitionError(
+            f"Insufficient disk space at {raw_host_dir}: {free_gb:.2f} GB free, "
             f"estimated {required_gb:.2f} GB required (including safety margin)."
         )
 
     if spec.access_method in {"kaggle_competition", "kaggle_dataset"}:
-        existing_zips = sorted(raw_dir.glob("*.zip"))
+        existing_zips = sorted(raw_host_dir.glob("*.zip"))
         if existing_zips and not force:
             archive = existing_zips[0]
             status = "skipped_existing"
+            acq_status = AcquisitionStatus.AVAILABLE_ARCHIVE
             logger.info("Reusing existing archive %s (pass --force to re-download)", archive)
         else:
-            archive = _download_kaggle(spec, raw_dir)
+            archive = _download_kaggle(spec, raw_host_dir)
             status = "downloaded"
+            acq_status = AcquisitionStatus.DOWNLOADED
 
         extracted_files: int | None = None
         if extract:
-            extracted_files = safe_extract(archive, extracted_dir, force=force).extracted_files
+            extracted_files = safe_extract(archive, ext_host_dir, force=force).extracted_files
+            acq_status = AcquisitionStatus.EXTRACTED
 
         report = AcquisitionReport(
             dataset_id=spec.id,
             dataset_version=spec.version,
             status=status,
             source_method=spec.access_method,
-            raw_dir=str(raw_dir),
-            extracted_dir=str(extracted_dir),
+            raw_dir=str(raw_host_dir),
+            extracted_dir=str(ext_host_dir),
             archive_path=str(archive),
             archive_size_bytes=archive.stat().st_size,
             archive_sha256=file_sha256(archive),
             extracted_files=extracted_files,
+            acquisition_status=acq_status.value,
             notes=f"Official source: {spec.source_url}",
             timestamp=utc_now_iso(),
         )
-        _write_receipt(raw_dir, report)
+        _write_receipt(raw_host_dir, report)
         return report
 
     if spec.access_method == "roboflow":
-        if extracted_dir.is_dir() and any(extracted_dir.iterdir()) and not force:
+        if ext_host_dir.is_dir() and any(ext_host_dir.iterdir()) and not force:
             status = "skipped_existing"
-            logger.info("Reusing existing Roboflow directory %s", extracted_dir)
+            acq_status = AcquisitionStatus.EXTRACTED
+            logger.info("Reusing existing Roboflow directory %s", ext_host_dir)
         else:
-            _download_roboflow(spec, extracted_dir)
+            _download_roboflow(spec, ext_host_dir)
             status = "downloaded"
+            acq_status = AcquisitionStatus.EXTRACTED
         report = AcquisitionReport(
             dataset_id=spec.id,
             dataset_version=spec.version,
             status=status,
             source_method="roboflow",
-            raw_dir=str(raw_dir),
-            extracted_dir=str(extracted_dir),
+            raw_dir=str(raw_host_dir),
+            extracted_dir=str(ext_host_dir),
+            acquisition_status=acq_status.value,
             notes=(
                 "Downloaded via Roboflow API. Verify class completeness, resizing, and "
                 "pre-augmentation status before splitting."
             ),
             timestamp=utc_now_iso(),
         )
-        _write_receipt(raw_dir, report)
+        _write_receipt(raw_host_dir, report)
         return report
 
     raise AcquisitionError(

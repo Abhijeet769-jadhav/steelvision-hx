@@ -98,6 +98,9 @@ Open `notebooks/00_colab_environment_setup.ipynb` in Google Colab. It supports b
 - [docs/industrial_requirements.md](docs/industrial_requirements.md)
 - [docs/phase1_validation.md](docs/phase1_validation.md)
 - [docs/phase1_5_completion_report.md](docs/phase1_5_completion_report.md)
+- [docs/phase2_plan.md](docs/phase2_plan.md)
+- [docs/phase2_validation.md](docs/phase2_validation.md)
+- [docs/phase2_completion_report.md](docs/phase2_completion_report.md)
 - [docs/troubleshooting.md](docs/troubleshooting.md)
 
 ## Validation Status (Summary)

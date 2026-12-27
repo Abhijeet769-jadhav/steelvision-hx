@@ -21,7 +21,15 @@ def _package_version(module_name: str) -> str | None:
         return None
     try:
         module = __import__(module_name)
-        return str(getattr(module, "__version__", "installed (version unknown)"))
+        ver = getattr(module, "__version__", None)
+        if ver is None:
+            from importlib.metadata import version as dist_version
+
+            try:
+                ver = dist_version(module_name)
+            except Exception:
+                ver = "installed (version unknown)"
+        return str(ver)
     except Exception as exc:  # pragma: no cover - defensive runtime report
         return f"error: {exc}"
 
