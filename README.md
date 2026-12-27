@@ -51,11 +51,18 @@ python scripts/predict.py --weights <best.pt> --source <images_dir> --mode tiled
 - **`yolo11n` / `yolov8n` (`ultralytics`):** Baseline A & B lightweight detectors (**AGPL-3.0 dual-licensed**; commercial proprietary deployment requires an Ultralytics Enterprise License).
 - **`steel_lite_p2` (`src/steelvision/models/p2_detector.py`):** Project-owned / Apache-2.0-compatible PyTorch-native lightweight P2/P3/P4 FPN with optional SE attention (no AGPL dependency).
 
+## Verified Colab T4 Baselines (Validation Split)
+
+| Dataset | Model | `imgsz` | Epochs | `mAP50` | `mAP50-95` | Weights | Latency (T4) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `gc10_det` | `yolo11n` (AGPL-3.0) | 640 | 50 | **0.691** | **0.377** | 5.5 MB | 1.5 ms inf |
+| `neu_det_corrected` | `yolo11n` (AGPL-3.0) | 640 | 50 | **0.770** | **0.444** | 5.5 MB | 2.2 ms inf |
+
+Full per-class AP breakdown and SHA-256 provenance: [docs/baseline_results.md](docs/baseline_results.md).
+
 ## GitHub -> Google Colab Workflow
 
-**Repository:** `https://github.com/Abhijeet769-jadhav/steelvision-hx` (tracking `origin/main`)
-
-> For a **private** repository, open [Google Colab](https://colab.research.google.com/) → **GitHub** tab → check **Include private repos**, or click a link below after authorizing GitHub access in Colab.
+**Repository:** `https://github.com/Abhijeet769-jadhav/steelvision-hx` (public, tracking `origin/main`)
 
 | Notebook | Open in Colab |
 |---|---|
