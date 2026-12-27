@@ -1,0 +1,22 @@
+# Example experiment configuration reserved for Phase 2.
+# Phase 1 does NOT execute model training.
+
+experiment:
+  name: baseline_example
+  status: template_only
+  seed: 42
+  notes: "Reserved for Phase 2 baseline training; not executed in Phase 1."
+
+dataset:
+  id: severstal
+  split_manifest: "data/splits/severstal/split_manifest.json"
+
+model:
+  task: semantic_segmentation
+  architecture: null  # To be selected in Phase 2
+
+training:
+  enabled: false
+  epochs: null
+  batch_size: null
+  learning_rate: null

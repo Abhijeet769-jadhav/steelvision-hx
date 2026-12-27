@@ -1,0 +1,40 @@
+project:
+  name: steelvision-hx
+  phase: 1
+  seed: 42
+  schema_version: "1.0"
+
+runtime:
+  profile: local  # Override with STEELVISION_PROFILE=colab|local|test
+  device: auto    # auto | cpu | cuda
+
+logging:
+  level: INFO
+  format: "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+
+verification:
+  default_mode: quick  # quick | full
+  supported_image_extensions:
+    - ".jpg"
+    - ".jpeg"
+    - ".png"
+    - ".bmp"
+    - ".tif"
+    - ".tiff"
+
+preprocessing:
+  # Example configuration only — NOT a validated optimum for 0.5 mm defect detection.
+  # Physical resolution (mm/px) must be calibrated on the real conveyor rig.
+  tile_width: 512
+  tile_height: 512
+  overlap_x: 0.20
+  overlap_y: 0.20
+  min_box_visibility: 0.20
+  pad_value: 0
+
+splitting:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+  respect_official_splits: true

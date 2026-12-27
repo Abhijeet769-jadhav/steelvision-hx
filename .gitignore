@@ -1,0 +1,90 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment variables & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+kaggle.json
+.kaggle/
+credentials/
+*credentials*.json
+*secret*
+*token*
+*.pem
+*.key
+
+# Datasets, archives, and generated data (keep README/.gitkeep)
+data/*
+!data/.gitkeep
+!data/README.md
+/datasets/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.tar.bz2
+*.7z
+*.rar
+*.parquet
+
+# Model weights, checkpoints, training artifacts
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.engine
+*.safetensors
+*.h5
+checkpoints/
+weights/
+
+# Outputs, logs, caches, temporary files
+outputs/*
+!outputs/.gitkeep
+reports/*
+!reports/.gitkeep
+logs/
+*.log
+cache/
+tmp/
+temp/
+.cache/
+
+# Jupyter & Colab checkpoints
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Testing / linting / typing caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# IDE / OS metadata
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db

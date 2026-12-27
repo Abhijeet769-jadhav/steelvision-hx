@@ -1,0 +1,14 @@
+# AGENTS.md — Persistent Engineering Rules for SteelVision-HX
+
+1. **Purpose & Phase Boundary:** SteelVision-HX (EdgeQ / VisionAI Edge Inspector) targets offline industrial steel surface defect inspection. Active milestone is **Phase 1.5** (dataset engineering, unified manifests, Git hygiene, Colab readiness). Do **not** start full model training, PLC/camera integration, dashboards, or cloud backends unless explicitly instructed.
+2. **Evidence-first & No Fabrication:** Verify sources, URLs, formats, licenses, and tool outputs directly. Never invent URLs, checksums, counts, class names, metrics, download results, GPU availability, or Colab execution. Use explicit statuses (`PASS`, `FAIL`, `BLOCKED`, `PARTIAL`, `NOT EXECUTED`, `PENDING USER ACTION`).
+3. **Industrial Claim Discipline:** Do not claim 0.5 mm defect detection until calibrated camera optics, FOV, lighting, conveyor speed, exposure, and physical validation support it.
+4. **Data Immutability:** Never modify or delete raw downloaded/imported archives or extracted raw datasets in place. Write manifests, reports, and processed outputs to separate directories.
+5. **No Data Leakage:** Preserve official splits when present. Otherwise split parent samples before augmentation/tiling via union-find across `group_id`, `parent_image_id`, `source_image_id`, and `sha256`. Warn when production-domain independence cannot be guaranteed. Never treat unlabeled competition test images as supervised training data.
+6. **Security:** Never hardcode or print Kaggle credentials, Roboflow API keys, tokens, emails, or passwords. Never commit `.env`, credentials, archives, datasets, model weights, or sensitive notebook outputs.
+7. **CPU-Safe Core:** Keep `steelvision` data utilities, config loaders, and tests importable and runnable without CUDA, OpenCV, Matplotlib, PyTorch, internet, or Google Drive. Keep visualization imports lazy (`src/steelvision/visualization/`).
+8. **Configuration Over Hardcoding:** Use YAML configs (`configs/`), storage profiles (`local`, `local_windows`, `colab`, `colab_runtime`, `colab_drive`, `test`), and env var overrides — never hardcode personal machine paths.
+9. **Safe Archive Extraction & Disk Checks:** Always use `steelvision.data.extract.safe_extract` (blocks traversal, absolute paths, null bytes, symlinks, hardlinks). Check free disk space and avoid large downloads onto nearly full local `C:`.
+10. **Quality Gates:** Before finishing changes, run `python -m pytest`, `python -m ruff check .`, `python -m ruff format --check .`, and validate modified notebooks with `nbformat.validate`. Report only observed results.
+11. **Git Hygiene:** Never run destructive Git commands (`git reset --hard`, force pushes, rewriting history) or publish remotes without explicit user authorization.
+12. **Documentation:** Keep `docs/dataset_catalog.md`, `docs/dataset_licenses.md`, `docs/data_manifest.md`, and validation reports aligned with code changes.

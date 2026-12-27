@@ -1,0 +1,44 @@
+id: sd_saliency
+display_name: "SD-saliency-900"
+version: "kaggle-alex000kim"
+variant: "kaggle-mirror"
+priority: 4
+task_types:
+  - saliency_segmentation
+  - binary_segmentation
+source_url: "https://www.kaggle.com/datasets/alex000kim/sdsaliency900"
+selected_mirror: null
+access_method: "kaggle_dataset"
+dataset_slug: "alex000kim/sdsaliency900"
+license: "unknown"
+license_verified: false
+commercial_use_status: "unknown"
+annotation_format: "binary_mask"
+class_ids:
+  - 0
+  - 1
+class_names:
+  0: "background"
+  1: "salient_defect"
+expected_image_extensions:
+  - ".jpg"
+  - ".png"
+  - ".bmp"
+archive_patterns:
+  - "*.zip"
+estimated_download_gb: null
+estimated_extracted_gb: null
+enabled: false
+requires_authentication: true
+auth_env_vars:
+  - "KAGGLE_USERNAME"
+  - "KAGGLE_KEY"
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Optional dataset — DISABLED BY DEFAULT until role, folder layout, and license
+  terms are verified directly. Public Kaggle metadata lists license as Unknown.
+  Contains 900 strip steel images across inclusion, patches, and scratches with
+  binary pixel-wise saliency maps (Song, Song, & Yan, 2020, Optics and Lasers in
+  Engineering). Do NOT mix binary saliency maps with semantic defect class IDs.

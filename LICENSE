@@ -1,0 +1,12 @@
+PROJECT LICENSE PLACEHOLDER — NOT YET SELECTED
+
+No open-source or proprietary license has been chosen yet for the
+SteelVision-HX source code. Before publishing or redistributing this
+repository, replace this file with the exact approved license text
+(for example: MIT, Apache-2.0, or a proprietary notice).
+
+IMPORTANT: Third-party datasets referenced by this repository (such as
+Severstal Steel Defect Detection, GC10-DET, NEU-DET, and SD-saliency-900)
+are NOT covered by the SteelVision-HX project license. Each dataset is
+governed by its own source terms and licensing conditions. See
+docs/dataset_licenses.md for details.

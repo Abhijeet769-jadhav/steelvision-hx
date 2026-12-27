@@ -1,0 +1,57 @@
+id: severstal
+display_name: "Severstal: Steel Defect Detection"
+version: "competition-2019"
+variant: "kaggle-competition"
+priority: 1
+task_types:
+  - semantic_segmentation
+  - multiclass_segmentation
+  - defect_presence_classification
+source_url: "https://www.kaggle.com/competitions/severstal-steel-defect-detection/data"
+selected_mirror: null
+access_method: "kaggle_competition"
+competition_slug: "severstal-steel-defect-detection"
+license: "Kaggle Competition Rules (Severstal Digital, LLC)"
+license_verified: false
+commercial_use_status: "requires_verification"
+annotation_format: "rle_csv"
+class_ids:
+  - 1
+  - 2
+  - 3
+  - 4
+class_names:
+  1: "class_1"
+  2: "class_2"
+  3: "class_3"
+  4: "class_4"
+expected_image_extensions:
+  - ".jpg"
+archive_patterns:
+  - "severstal-steel-defect-detection.zip"
+  - "*.zip"
+expected_files:
+  - "train.csv"
+  - "train_images"
+estimated_download_gb: 1.9
+estimated_extracted_gb: 2.2
+image_width: 1600
+image_height: 256
+rle_order: "F"
+rle_index_base: 1
+enabled: true
+requires_authentication: true
+auth_env_vars:
+  - "KAGGLE_USERNAME"
+  - "KAGGLE_KEY"
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Primary dataset. Source verified via public documentation search on 2026-12-27;
+  actual file download requires Kaggle API credentials and manual acceptance of
+  competition rules. Supports both original train.csv schema
+  (ImageId_ClassId, EncodedPixels) and split schema (ImageId, ClassId, EncodedPixels).
+  Do NOT invent semantic names for ClassId 1-4 beyond official competition docs.
+  Do NOT treat test_images/ as labeled supervised training data.
+  Estimated sizes are approximate planning values — verify before large downloads.

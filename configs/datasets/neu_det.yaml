@@ -1,0 +1,43 @@
+id: neu_det
+display_name: "NEU-DET Steel Surface Defect Dataset (Roboflow)"
+version: "roboflow-v1"
+variant: "neudet-kroft/neu-det-0gjxj/1"
+priority: 3
+task_types:
+  - object_detection
+source_url: "https://universe.roboflow.com/neudet-kroft/neu-det-0gjxj/dataset/1"
+reference_url: "https://faculty.neu.edu.cn/songkechen/zh_CN/zdylm/263269/list/index.htm"
+selected_mirror: null
+access_method: "roboflow"
+roboflow_workspace: "neudet-kroft"
+roboflow_project: "neu-det-0gjxj"
+roboflow_version: 1
+preferred_export_format: "coco"
+license: "CC BY 4.0 (as listed on Roboflow Universe; verify upstream university terms before commercial use)"
+license_verified: false
+commercial_use_status: "requires_verification"
+annotation_format: "coco_json"
+class_ids: []
+class_names: {}
+expected_image_extensions:
+  - ".jpg"
+  - ".png"
+archive_patterns:
+  - "*.zip"
+estimated_download_gb: null
+estimated_extracted_gb: null
+enabled: true
+requires_authentication: true
+auth_env_vars:
+  - "ROBOFLOW_API_KEY"
+download_status: "not_downloaded"
+integrity_status: "not_verified"
+accessed_date: "2026-12-27"
+notes: >
+  Public search of neudet-kroft/neu-det-0gjxj listed CC BY 4.0 and object
+  detection annotations with 5 class names returned in search snippet
+  (scratches, patches, crazing, inclusion, pitted_surface) — note the original
+  NEU-DET university dataset has 6 classes including rolled-in_scale.
+  Do NOT assume class completeness, split counts, resizing, or whether Roboflow
+  version 1 contains pre-augmented images until downloaded and inspected directly.
+  Do NOT silently switch to a different similarly named Roboflow dataset.
