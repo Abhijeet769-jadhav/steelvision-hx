@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 import yaml
+from PIL import Image
 
 from steelvision.data.schemas import BoundingBox
 from steelvision.inference.tiling_infer import non_max_suppression
@@ -27,7 +28,7 @@ from steelvision.models.p2_detector import (
     save_p2_checkpoint,
 )
 from steelvision.preprocessing.augmentation import augment_sample
-from steelvision.preprocessing.image_io import load_image, resize_keep_aspect
+from steelvision.preprocessing.image_io import load_image
 from steelvision.training.config import TrainingConfig
 
 LEVEL_STRIDES: dict[str, int] = {"p2": 4, "p3": 8, "p4": 16}
@@ -261,10 +262,130 @@ def _collate_p2_batch(
     return imgs, batched_targets
 
 
+def _prepare_p2_sample(
+    image: np.ndarray,
+    boxes: list[BoundingBox],
+    *,
+    imgsz: int,
+    split_key: str,
+    seed: int,
+    pad_value: int = 0,
+) -> tuple[np.ndarray, list[BoundingBox]]:
+    """Resize first, augment only real pixels (no padded-border artifacts), then letterbox pad."""
+    orig_h, orig_w = image.shape[:2]
+    if orig_h <= 0 or orig_w <= 0:
+        raise ValueError(f"Invalid image shape: {image.shape}")
+
+    scale = min(imgsz / orig_w, imgsz / orig_h)
+    new_w = max(1, int(round(orig_w * scale)))
+    new_h = max(1, int(round(orig_h * scale)))
+
+    resized = np.array(
+        Image.fromarray(image).resize((new_w, new_h), resample=Image.Resampling.BILINEAR)
+    )
+    scaled_boxes = [
+        BoundingBox(
+            class_id=b.class_id,
+            x_min=b.x_min * scale,
+            y_min=b.y_min * scale,
+            x_max=b.x_max * scale,
+            y_max=b.y_max * scale,
+            label=b.label,
+        )
+        for b in boxes
+    ]
+
+    aug_img, aug_boxes, _ = augment_sample(
+        resized,
+        scaled_boxes,
+        split=split_key,
+        seed=seed,
+    )
+
+    pad_top = (imgsz - new_h) // 2
+    pad_bottom = imgsz - new_h - pad_top
+    pad_left = (imgsz - new_w) // 2
+    pad_right = imgsz - new_w - pad_left
+    pad_spec = (
+        ((pad_top, pad_bottom), (pad_left, pad_right))
+        if aug_img.ndim == 2
+        else ((pad_top, pad_bottom), (pad_left, pad_right), (0, 0))
+    )
+    canvas = np.pad(aug_img, pad_spec, mode="constant", constant_values=pad_value)
+    final_boxes = [
+        BoundingBox(
+            class_id=b.class_id,
+            x_min=b.x_min + pad_left,
+            y_min=b.y_min + pad_top,
+            x_max=b.x_max + pad_left,
+            y_max=b.y_max + pad_top,
+            label=b.label,
+        )
+        for b in (aug_boxes or [])
+    ]
+    return canvas, final_boxes
+
+
+class _YoloDetectionDataset:
+    """Module-level picklable dataset for ``SteelLiteP2Detector`` training/validation."""
+
+    def __init__(
+        self,
+        *,
+        data_root: Path,
+        rel_img_dir: str,
+        split_key: str,
+        imgsz: int,
+        num_classes: int,
+        use_p2_head: bool,
+        base_seed: int,
+    ) -> None:
+        self.split_key = split_key
+        self.imgsz = imgsz
+        self.num_classes = num_classes
+        self.use_p2_head = use_p2_head
+        self.base_seed = base_seed
+        self.epoch = 0
+        img_dir = data_root / rel_img_dir
+        lbl_dir = data_root / rel_img_dir.replace("images", "labels", 1)
+        self.samples: list[tuple[Path, Path]] = []
+        for p in sorted(img_dir.iterdir()):
+            if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"}:
+                self.samples.append((p, lbl_dir / f"{p.stem}.txt"))
+
+    def __len__(self) -> int:
+        return len(self.samples)
+
+    def __getitem__(self, idx: int) -> tuple[Any, dict[str, dict[str, Any]]]:
+        torch, _ = _require_torch()
+        img_path, lbl_path = self.samples[idx]
+        img = load_image(img_path, mode="RGB")
+        orig_h, orig_w = img.shape[:2]
+        boxes = load_yolo_label_file(lbl_path, orig_w, orig_h)
+        canvas, final_boxes = _prepare_p2_sample(
+            img,
+            boxes,
+            imgsz=self.imgsz,
+            split_key=self.split_key,
+            seed=self.base_seed + self.epoch * 100_000 + idx,
+        )
+        raw_targets = encode_p2_targets(
+            final_boxes,
+            img_size=self.imgsz,
+            num_classes=self.num_classes,
+            use_p2_head=self.use_p2_head,
+        )
+        img_tensor = torch.from_numpy(canvas.transpose(2, 0, 1).copy()).float() / 255.0
+        tgt_tensors = {
+            lvl: {k: torch.from_numpy(v) for k, v in td.items()} for lvl, td in raw_targets.items()
+        }
+        return img_tensor, tgt_tensors
+
+
 def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
     """Train ``SteelLiteP2Detector`` on a YOLO-formatted dataset with AMP/CPU fallback."""
     torch, nn = _require_torch()
-    from torch.utils.data import DataLoader, Dataset
+    from torch.utils.data import DataLoader
 
     data_cfg = yaml.safe_load(Path(cfg.data_yaml).read_text(encoding="utf-8"))
     data_root = Path(data_cfg.get("path", Path(cfg.data_yaml).parent))
@@ -273,54 +394,42 @@ def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
     use_p2_head = bool(cfg.extra.get("use_p2_head", True))
     use_se_attention = bool(cfg.extra.get("use_se_attention", False))
 
-    class YoloDetectionDataset(Dataset):  # type: ignore[misc,type-arg]
-        def __init__(self, split_key: str) -> None:
-            self.split_key = split_key
-            img_dir = data_root / data_cfg[split_key]
-            lbl_dir = data_root / data_cfg[split_key].replace("images", "labels", 1)
-            self.samples: list[tuple[Path, Path]] = []
-            for p in sorted(img_dir.iterdir()):
-                if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp"}:
-                    self.samples.append((p, lbl_dir / f"{p.stem}.txt"))
-
-        def __len__(self) -> int:
-            return len(self.samples)
-
-        def __getitem__(self, idx: int) -> tuple[Any, dict[str, dict[str, Any]]]:
-            img_path, lbl_path = self.samples[idx]
-            img = load_image(img_path, mode="RGB")
-            orig_h, orig_w = img.shape[:2]
-            boxes = load_yolo_label_file(lbl_path, orig_w, orig_h)
-            img, boxes_aug, _ = augment_sample(
-                img,
-                boxes,
-                split=self.split_key,
-                seed=cfg.seed + idx,
-            )
-            canvas, meta = resize_keep_aspect(img, cfg.imgsz, cfg.imgsz, is_mask=False, pad_value=0)
-            scaled_boxes = _letterbox_boxes(boxes_aug or [], meta)
-            raw_targets = encode_p2_targets(
-                scaled_boxes,
-                img_size=cfg.imgsz,
-                num_classes=num_classes,
-                use_p2_head=use_p2_head,
-            )
-            img_tensor = torch.from_numpy(canvas.transpose(2, 0, 1).copy()).float() / 255.0
-            tgt_tensors = {
-                lvl: {k: torch.from_numpy(v) for k, v in td.items()}
-                for lvl, td in raw_targets.items()
-            }
-            return img_tensor, tgt_tensors
-
-    train_ds = YoloDetectionDataset("train")
-    val_ds = YoloDetectionDataset("val")
+    train_ds = _YoloDetectionDataset(
+        data_root=data_root,
+        rel_img_dir=data_cfg["train"],
+        split_key="train",
+        imgsz=cfg.imgsz,
+        num_classes=num_classes,
+        use_p2_head=use_p2_head,
+        base_seed=cfg.seed,
+    )
+    val_ds = _YoloDetectionDataset(
+        data_root=data_root,
+        rel_img_dir=data_cfg["val"],
+        split_key="val",
+        imgsz=cfg.imgsz,
+        num_classes=num_classes,
+        use_p2_head=use_p2_head,
+        base_seed=cfg.seed,
+    )
     if len(train_ds) == 0:
         raise ValueError(f"No training images found for {cfg.data_yaml}")
+
+    if cfg.device == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(cfg.device)
+
+    default_workers = 2 if device.type == "cuda" else 0
+    num_workers = int(cfg.extra.get("num_workers", default_workers))
+    pin_memory = device.type == "cuda"
 
     train_loader = DataLoader(
         train_ds,
         batch_size=cfg.batch_size,
         shuffle=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
         collate_fn=_collate_p2_batch,
     )
     val_loader = (
@@ -328,16 +437,13 @@ def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
             val_ds,
             batch_size=cfg.batch_size,
             shuffle=False,
+            num_workers=num_workers,
+            pin_memory=pin_memory,
             collate_fn=_collate_p2_batch,
         )
         if len(val_ds) > 0
         else None
     )
-
-    if cfg.device == "auto":
-        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    else:
-        device = torch.device(cfg.device)
 
     if cfg.resume_checkpoint:
         model, model_cfg, _ = load_p2_checkpoint(cfg.resume_checkpoint, map_location=str(device))
@@ -349,11 +455,19 @@ def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
         )
         model = build_steel_lite_p2_model(model_cfg)
     model = model.to(device)
+    param_count = count_parameters(model)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr0, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, cfg.epochs))
     use_amp = bool(cfg.amp and device.type == "cuda")
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp) if device.type == "cuda" else None
+
+    print(
+        f"[P2] device={device} | amp={use_amp} | workers={num_workers} | "
+        f"train={len(train_ds)} | val={len(val_ds)} | imgsz={cfg.imgsz} | "
+        f"batch={cfg.batch_size} | params={param_count:,}",
+        flush=True,
+    )
 
     save_dir = Path(cfg.output_root) / cfg.experiment_name
     weights_dir = save_dir / "weights"
@@ -370,11 +484,13 @@ def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
         writer.writerow(["epoch", "train_loss", "val_loss", "lr", "epoch_seconds"])
 
         for epoch in range(1, cfg.epochs + 1):
+            train_ds.epoch = epoch
             t0 = time.perf_counter()
             model.train()
             train_loss_sum = 0.0
-            for imgs, targets in train_loader:
-                imgs = imgs.to(device)
+            n_train_batches = len(train_loader)
+            for step, (imgs, targets) in enumerate(train_loader, start=1):
+                imgs = imgs.to(device, non_blocking=pin_memory)
                 optimizer.zero_grad(set_to_none=True)
                 with torch.autocast(device_type=device.type, enabled=use_amp):
                     outputs = model(imgs)
@@ -387,15 +503,21 @@ def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
                     loss.backward()
                     optimizer.step()
                 train_loss_sum += stats["loss"]
+                if epoch == 1 and (step == 1 or step % 50 == 0):
+                    print(
+                        f"[P2] Epoch 1/{cfg.epochs} batch {step}/{n_train_batches} | "
+                        f"loss={stats['loss']:.4f} | {time.perf_counter() - t0:.1f}s",
+                        flush=True,
+                    )
 
-            train_loss = train_loss_sum / max(1, len(train_loader))
+            train_loss = train_loss_sum / max(1, n_train_batches)
             val_loss = train_loss
             if val_loader is not None:
                 model.eval()
                 val_sum = 0.0
                 with torch.no_grad():
                     for imgs, targets in val_loader:
-                        imgs = imgs.to(device)
+                        imgs = imgs.to(device, non_blocking=pin_memory)
                         outputs = model(imgs)
                         _, vstats = _compute_p2_loss(outputs, targets, torch_mod=torch, nn_mod=nn)
                         val_sum += vstats["loss"]
@@ -404,6 +526,11 @@ def run_p2_training(cfg: TrainingConfig) -> dict[str, Any]:
             cur_lr = float(optimizer.param_groups[0]["lr"])
             scheduler.step()
             elapsed = time.perf_counter() - t0
+            print(
+                f"[P2] Epoch {epoch}/{cfg.epochs} | train_loss={train_loss:.4f} | "
+                f"val_loss={val_loss:.4f} | lr={cur_lr:.6f} | {elapsed:.1f}s",
+                flush=True,
+            )
             writer.writerow(
                 [
                     epoch,

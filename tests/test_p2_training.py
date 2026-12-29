@@ -7,8 +7,10 @@ from pathlib import Path
 import numpy as np
 
 from steelvision.data.schemas import BoundingBox
+from steelvision.preprocessing.augmentation import apply_gamma, apply_sensor_noise
 from steelvision.training.config import TrainingConfig
 from steelvision.training.p2_trainer import (
+    _prepare_p2_sample,
     assign_level,
     decode_p2_predictions,
     encode_p2_targets,
@@ -58,3 +60,34 @@ def test_yolo_label_loader_and_p2_dry_run(tmp_path: Path, repo_root: Path) -> No
     res = train_detector_run(cfg, dry_run=True)
     assert res["status"] == "DRY_RUN"
     assert res["model_spec"]["backend"] == "pytorch_native"
+
+
+def test_gamma_lut_and_float32_noise() -> None:
+    img = np.arange(256, dtype=np.uint8).reshape(16, 16)
+    gamma = 1.15
+    lut_out = apply_gamma(img, gamma)
+    ref_out = np.clip(np.power(img.astype(np.float32) / 255.0, gamma) * 255.0, 0, 255).astype(
+        np.uint8
+    )
+    assert np.array_equal(lut_out, ref_out)
+
+    rng1 = np.random.default_rng(7)
+    rng2 = np.random.default_rng(7)
+    n1 = apply_sensor_noise(img, rng1, std=3.0)
+    n2 = apply_sensor_noise(img, rng2, std=3.0)
+    assert n1.dtype == np.uint8 and n1.shape == img.shape
+    assert np.array_equal(n1, n2)
+
+
+def test_prepare_p2_sample_keeps_padding_clean() -> None:
+    img = np.full((100, 200, 3), 120, dtype=np.uint8)
+    boxes = [BoundingBox(class_id=1, x_min=20, y_min=20, x_max=60, y_max=60)]
+    canvas, final_boxes = _prepare_p2_sample(
+        img, boxes, imgsz=64, split_key="train", seed=123, pad_value=0
+    )
+    assert canvas.shape == (64, 64, 3)
+    # 200x100 -> 64x32 centered -> top/bottom 16 px rows remain pure pad_value=0
+    assert int(canvas[:16].max()) == 0
+    assert int(canvas[48:].max()) == 0
+    assert len(final_boxes) == 1
+    assert final_boxes[0].y_min >= 16.0 and final_boxes[0].y_max <= 48.0

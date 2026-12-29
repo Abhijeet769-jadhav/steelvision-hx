@@ -51,14 +51,15 @@ python scripts/predict.py --weights <best.pt> --source <images_dir> --mode tiled
 - **`yolo11n` / `yolov8n` (`ultralytics`):** Baseline A & B lightweight detectors (**AGPL-3.0 dual-licensed**; commercial proprietary deployment requires an Ultralytics Enterprise License).
 - **`steel_lite_p2` (`src/steelvision/models/p2_detector.py`):** Project-owned / Apache-2.0-compatible PyTorch-native lightweight P2/P3/P4 FPN with optional SE attention (no AGPL dependency).
 
-## Verified Colab T4 Baselines (Validation Split)
+## Verified Colab T4 Baselines (`yolo11n`, AGPL-3.0)
 
-| Dataset | Model | `imgsz` | Epochs | `mAP50` | `mAP50-95` | Weights | Latency (T4) |
-|---|---|---:|---:|---:|---:|---:|---:|
-| `gc10_det` | `yolo11n` (AGPL-3.0) | 640 | 50 | **0.691** | **0.377** | 5.5 MB | 1.5 ms inf |
-| `neu_det_corrected` | `yolo11n` (AGPL-3.0) | 640 | 50 | **0.770** | **0.444** | 5.5 MB | 2.2 ms inf |
+| Dataset | `imgsz` | Epochs | `val` `mAP50` / `50-95` | `test` `mAP50` / `50-95` | `.pt` / `.onnx` | GFLOPs |
+|---|---:|---|---:|---:|---:|---:|
+| `gc10_det` | 640 | 50 | 0.691 / **0.377** | **0.732** / **0.362** | 5.23 / 10.09 MB | 6.4 |
+| `gc10_det` | 1024 | 81 (best 61) | **0.706** / 0.374 | 0.689 / 0.320 *(tiny-N noise)* | 5.27 / 10.24 MB | 16.8 |
+| `neu_det_corrected` | 640 | 50 | **0.770** / **0.444** | **0.762** / **0.440** | 5.25 / 10.09 MB | 6.4 |
 
-Full per-class AP breakdown and SHA-256 provenance: [docs/baseline_results.md](docs/baseline_results.md).
+Full per-class AP breakdown, `N ≥ 10` variance analysis, and SHA-256 provenance: [docs/baseline_results.md](docs/baseline_results.md).
 
 ## GitHub -> Google Colab Workflow
 

@@ -1,11 +1,11 @@
-# Verified Colab T4 Baseline Results (Validation Split)
+# Verified Colab T4 Baseline & Held-Out Test Results
 
-> **Important:** All metrics below are **directly observed validation-split results** produced on a live Google Colab **Tesla T4 (`14,913 MiB` VRAM)** (`Python 3.13.18`, `torch 2.14.1+cu130`, `Ultralytics 8.4.263`, commit `c193c78fb6a39f0c198c3f6d5dc5e8980158fd0b`). Held-out `test` sets (`gc10_det`: `229`, `neu_det_corrected`: `180`) were **not** used for training or model selection.
+> **Important:** Validation and held-out `test` metrics are kept strictly separated below. All metrics were **directly observed** on a live Google Colab **Tesla T4 (`14,913 MiB` VRAM)** (`Python 3.13.18`, `torch 2.14.1+cu130`, `Ultralytics 8.4.263` for initial 640 training / `8.4.264` for resumed 1024 training and held-out `test` eval, commit `c193c78fb6a39f0c198c3f6d5dc5e8980158fd0b`). Held-out `test` sets (`gc10_det`: `229`, `neu_det_corrected`: `180`) were **never** used for training or model selection.
 >
 > **License note:** `yolo11n` uses Ultralytics **AGPL-3.0** dual licensing (requires Enterprise License for proprietary commercial/edge use).
 > **Physical claim boundary:** These metrics do **not** validate 0.5 mm physical defect detection.
 
-## Summary Comparison (Validation Split)
+## 1. Summary Comparison (Validation Split)
 
 | Experiment | Dataset | Model | `imgsz` | Epochs | Batch | Time | Params (fused) | Weights | Latency (T4/img) | `P` | `R` | `mAP50` | `mAP50-95` |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -31,18 +31,63 @@
 | **`9_zhehen`** *(thin creases)* | 0.383 | **0.426** | **+0.043** | 0.170 | **0.181** |
 | `10_yaozhed` | **0.914** | 0.851 | -0.063 | **0.506** | 0.476 |
 
-## Exact `data.yaml` SHA-256 & Drive Artifacts
+## 2. Held-Out `test` Evaluation & ONNX Export (`Ultralytics 8.4.264`, `onnx 1.24.0`, opset 18)
+
+*(Evaluated on Colab Tesla T4; ONNX graphs exported on CPU with `simplify=True`, `355 → 320` nodes, FP32. Artifacts saved under `/content/drive/MyDrive/SteelVision-HX/experiments/test_eval_summary/` and each run's `weights/best.onnx`.)*
+
+| Experiment | Split (`imgs` / `inst`) | `imgsz` | GFLOPs | `.pt` MB | `.onnx` MB (output shape) | Eval Speed (T4/img) | `P` | `R` | `mAP50` | `mAP50-95` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `gc10_yolo11n_640_baseline` | `test` (229 / 358) | 640 | 6.4 | 5.230 | 10.094 `(1, 14, 8400)` | 4.1 ms inf (7.9 ms total) | **0.657** | 0.740 | **0.732** | **0.362** |
+| `gc10_yolo11n_1024_100ep` | `test` (229 / 358) | 1024 | 16.8 | 5.273 | 10.244 `(1, 14, 21504)` | 6.0 ms inf (11.2 ms total) | 0.582 | **0.763** | 0.689 | 0.320 |
+| `neu_det_corrected_yolo11n_640_baseline` | `test` (180 / 420) | 640 | 6.4 | 5.253 | 10.090 `(1, 10, 8400)` | 4.6 ms inf (7.4 ms total) | 0.680 | 0.736 | **0.762** | **0.440** |
+
+Exact held-out `test` metrics:
+- `gc10_yolo11n_640_baseline`: `P=0.657460`, `R=0.740008`, `mAP50=0.732185`, `mAP50-95=0.361564`, `speed_ms={pre: 1.562, inf: 4.100, loss: 0.001, post: 2.254}`
+- `gc10_yolo11n_1024_100ep`: `P=0.582012`, `R=0.763042`, `mAP50=0.688791`, `mAP50-95=0.320028`, `speed_ms={pre: 3.549, inf: 6.039, loss: 0.002, post: 1.571}`
+- `neu_det_corrected_yolo11n_640_baseline`: `P=0.679709`, `R=0.735535`, `mAP50=0.761642`, `mAP50-95=0.439851`, `speed_ms={pre: 1.643, inf: 4.607, loss: 0.002, post: 1.101}`
+
+### Per-Class Held-Out `test` AP — `gc10_det` (`229` images, `358` instances)
+
+| Class | Images | Instances | `640` `mAP50` | `1024` `mAP50` | `Δ mAP50` | `640` `mAP50-95` | `1024` `mAP50-95` | `Δ mAP50-95` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `1_chongkong` | 36 | 36 | 0.970 | **0.989** | +0.018 | 0.507 | **0.565** | +0.058 |
+| `2_hanfeng` | 41 | 41 | 0.962 | **0.975** | +0.012 | 0.488 | **0.502** | +0.014 |
+| `3_yueyawan` | 14 | 14 | 0.976 | **0.985** | +0.009 | 0.566 | **0.582** | +0.017 |
+| `4_shuiban` | 60 | 70 | 0.808 | **0.822** | +0.014 | **0.437** | 0.414 | -0.023 |
+| `5_youban` | 23 | 46 | **0.630** | 0.608 | -0.021 | **0.341** | 0.324 | -0.017 |
+| `6_siban` | 70 | 91 | **0.587** | 0.544 | -0.043 | **0.245** | 0.195 | -0.049 |
+| `7_yiwu` *(small inclusions)* | 28 | 36 | 0.315 | **0.345** | +0.030 | 0.086 | **0.102** | +0.016 |
+| `8_yahen` | 12 | 21 | **0.321** | 0.286 | -0.035 | **0.142** | 0.093 | -0.049 |
+| `9_zhehen` *(only 2 inst!)* | 2 | 2 | **0.752** | 0.333 | **-0.419** | 0.105 | **0.123** | +0.019 |
+| `10_yaozhed` *(only 1 inst!)* | 1 | 1 | 1.000 | 1.000 | 0.000 | **0.700** | 0.300 | **-0.400** |
+| **Mean (`N ≥ 10`, 8 classes)** | — | 355 | **0.696** | 0.694 | -0.002 | **0.351** | 0.347 | -0.004 |
+
+### Per-Class Held-Out `test` AP — `neu_det_corrected` (`180` images, `420` instances)
+
+| Class | Images | Instances | `P` | `R` | `mAP50` | `mAP50-95` |
+|---|---:|---:|---:|---:|---:|---:|
+| `crazing` | 30 | 64 | 0.519 | 0.355 | **0.439** | **0.166** |
+| `inclusion` | 40 | 109 | 0.661 | 0.804 | 0.826 | 0.449 |
+| `patches` | 35 | 79 | 0.745 | 0.886 | 0.890 | 0.622 |
+| `pitted_surface` | 30 | 44 | 0.804 | 0.773 | 0.826 | 0.512 |
+| `rolled-in_scale` | 30 | 72 | 0.577 | 0.653 | 0.648 | 0.303 |
+| `scratches` | 30 | 52 | 0.772 | 0.942 | 0.941 | 0.586 |
+
+## 3. Exact `data.yaml` SHA-256 & Drive Artifacts
 
 - `gc10_yolo11n_640_baseline`:
   - `data_yaml_sha256`: `a7177ad6716d30e7ed8a06326fb7e54f84b14adeff2e54b525f0c73f6418c216`
   - `best_weights`: `/content/drive/MyDrive/SteelVision-HX/experiments/gc10_yolo11n_640_baseline/weights/best.pt`
-  - Exact metrics: `precision=0.651737`, `recall=0.677915`, `mAP50=0.691465`, `mAP50-95=0.377346`
+  - Exact `val` metrics: `precision=0.651737`, `recall=0.677915`, `mAP50=0.691465`, `mAP50-95=0.377346`
+- `gc10_yolo11n_1024_100ep`:
+  - `best_weights`: `/content/drive/MyDrive/SteelVision-HX/experiments/gc10_yolo11n_1024_100ep/weights/best.pt`
+  - Exact `val` metrics: `precision=0.730485`, `recall=0.673554`, `mAP50=0.705628`, `mAP50-95=0.374163`
 - `neu_det_corrected_yolo11n_640_baseline`:
   - `data_yaml_sha256`: `8ed01b2f52e297386b9afa3599b2fe457b10a3cf012ca7941b80a98ce137099d`
   - `best_weights`: `/content/drive/MyDrive/SteelVision-HX/experiments/neu_det_corrected_yolo11n_640_baseline/weights/best.pt`
-  - Exact metrics: `precision=0.696176`, `recall=0.743442`, `mAP50=0.770200`, `mAP50-95=0.443904`
+  - Exact `val` metrics: `precision=0.696176`, `recall=0.743442`, `mAP50=0.770200`, `mAP50-95=0.443904`
 
-## Per-Class Validation AP
+## 4. Per-Class Validation AP
 
 ### `gc10_det` (`val`: 413 images, 647 instances)
 
@@ -70,9 +115,10 @@
 | `rolled-in_scale` | 30 | 65 | 0.534 | 0.523 | **0.529** | **0.255** |
 | `scratches` | 30 | 56 | 0.695 | 0.929 | 0.914 | 0.533 |
 
-## Key Engineering Insights
+## 5. Key Engineering Insights
 
-1. **Both baselines were still improving at Epoch 50** (no early stopping triggered; GC10-DET `mAP50-95` rose through epoch 50, NEU-DET-corrected through epoch 49).
-2. **`7_yiwu` (`mAP50=0.263`), `8_yahen` (`0.369`), `9_zhehen` (`0.383`)** dominate GC10-DET error — classic small/low-contrast/under-represented defects hurt by `2048×1000 → 640` global downsampling and `15.96×` class imbalance (`8_yahen` has only 4 val images!).
-3. **`crazing` (`mAP50=0.494`) and `rolled-in_scale` (`0.529`)** dominate NEU-DET-corrected error — fine micro-crack textures requiring higher resolution, stronger contrast/CLAHE-aware experiments, or P2 feature preservation.
-4. Next experiments: held-out `test` evaluation, ONNX export size check, `gc10_det` higher-resolution (`imgsz=1024`, 100 ep) / tiled inference comparison, and `SteelLiteP2Detector` GPU smoke test.
+1. **`gc10_det` official `test` split suffers severe tiny-sample variance:** `9_zhehen` has only **2** test instances and `10_yaozhed` has only **1** test instance. Single-class swings on those two classes explain **96.6%** (`-0.0419` of `-0.0434`) of the `1024` vs `640` macro `mAP50` drop and **96.3%** (`-0.0400` of `-0.0415`) of the `mAP50-95` drop. Across the 8 classes with `N ≥ 10` instances, `640` and `1024` are effectively tied (`mAP50`: `0.696` vs `0.694`; `mAP50-95`: `0.351` vs `0.347`).
+2. **`1024` specifically helped small-inclusion recall (`7_yiwu`):** on `test`, `7_yiwu` recall jumped `0.335 → 0.611` (`+0.276`, `mAP50`: `0.315 → 0.345`), and `1_chongkong`, `2_hanfeng`, `3_yueyawan`, `4_shuiban` all edged up — at `2.6×` compute (`16.8` vs `6.4` GFLOPs) and lower overall `test` precision (`0.657 → 0.582`).
+3. **`neu_det_corrected` generalized cleanly:** `val → test` `mAP50` changed `0.770 → 0.762` (`-0.008`) and `mAP50-95` `0.444 → 0.440` (`-0.004`). `crazing` (`0.439` test `mAP50`) remains the hardest class; `rolled-in_scale` improved (`0.529 val → 0.648 test`).
+4. **ONNX artifacts are edge-sized (`~10.1–10.2 MB` FP32 simplified, opset 18):** FP16/INT8 export can further halve/quarter size once edge target hardware is fixed (still subject to Ultralytics AGPL-3.0 licensing unless using `SteelLiteP2Detector` or an Enterprise License).
+5. **Next experiments:** `SteelLiteP2Detector` 5-epoch T4 smoke test (non-AGPL PyTorch-native P2 head), Baseline B overlapping `512×512` tiled training + NMS-merged inference on `gc10_det`, and 5-fold stratified group CV on `gc10_det` (keeping official `test` untouched as a reporting anchor) to reduce `9_zhehen`/`10_yaozhed` variance.

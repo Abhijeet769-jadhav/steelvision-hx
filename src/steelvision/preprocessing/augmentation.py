@@ -40,18 +40,22 @@ def apply_brightness_contrast(image: np.ndarray, brightness: float, contrast: fl
 
 
 def apply_gamma(image: np.ndarray, gamma: float) -> np.ndarray:
-    """Apply gamma correction (gamma > 0)."""
+    """Apply gamma correction (gamma > 0), using a 256-entry LUT for uint8 images."""
     if gamma <= 0:
         raise ValueError(f"gamma must be positive, got {gamma}")
+    if image.dtype == np.uint8:
+        levels = np.arange(256, dtype=np.float32) / 255.0
+        lut = np.clip(np.power(levels, gamma) * 255.0, 0, 255).astype(np.uint8)
+        return lut[image]
     norm = np.clip(image.astype(np.float32) / 255.0, 0.0, 1.0)
     return np.clip(np.power(norm, gamma) * 255.0, 0, 255).astype(np.uint8)
 
 
 def apply_sensor_noise(image: np.ndarray, rng: np.random.Generator, std: float) -> np.ndarray:
-    """Add mild zero-mean Gaussian sensor noise."""
+    """Add mild zero-mean Gaussian sensor noise using float32 sampling."""
     if std <= 0:
         return image.copy()
-    noise = rng.normal(0.0, std, size=image.shape).astype(np.float32)
+    noise = rng.standard_normal(size=image.shape, dtype=np.float32) * np.float32(std)
     return np.clip(image.astype(np.float32) + noise, 0, 255).astype(np.uint8)
 
 
