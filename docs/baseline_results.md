@@ -46,6 +46,16 @@ Exact held-out `test` metrics:
 - `gc10_yolo11n_1024_100ep`: `P=0.582012`, `R=0.763042`, `mAP50=0.688791`, `mAP50-95=0.320028`, `speed_ms={pre: 3.549, inf: 6.039, loss: 0.002, post: 1.571}`
 - `neu_det_corrected_yolo11n_640_baseline`: `P=0.679709`, `R=0.735535`, `mAP50=0.761642`, `mAP50-95=0.439851`, `speed_ms={pre: 1.643, inf: 4.607, loss: 0.002, post: 1.101}`
 
+### Operating-Point Detection Accuracy (`conf=0.25`, `IoU=0.50`, `Ultralytics 8.4.267` Re-Verification)
+
+*(Re-verified on held-out `test` splits; `mAP50`/`mAP50-95`/`P`/`R` matched the initial evaluation to 4 decimal places. Because public `test` splits have `0` defect-free background images, clean-steel false-positive rate cannot be measured here. Shareable visual bundle saved on Google Drive: `/content/drive/MyDrive/SteelVision-HX/showcase_outputs/steelvision_demo_pack.zip`, `9.9 MB`.)*
+
+| Experiment | Macro `F1` (`2·P·R/(P+R)`) | `TP` | `FP` | `FN` | `P@0.25` | `R@0.25` | `F1@0.25` | `DetAcc = TP/(TP+FP+FN)` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `gc10_yolo11n_640_baseline` | 0.6963 | **242** | **78** | **116** | **0.7562** | **0.6760** | **0.7139** | **0.5550** |
+| `gc10_yolo11n_1024_100ep` | 0.6603 | 232 | 99 | 126 | 0.7009 | 0.6480 | 0.6734 | 0.5077 |
+| `neu_det_corrected_yolo11n_640_baseline` | 0.7065 | 301 | 124 | 119 | 0.7082 | 0.7167 | 0.7124 | 0.5533 |
+
 ### Per-Class Held-Out `test` AP — `gc10_det` (`229` images, `358` instances)
 
 | Class | Images | Instances | `640` `mAP50` | `1024` `mAP50` | `Δ mAP50` | `640` `mAP50-95` | `1024` `mAP50-95` | `Δ mAP50-95` |
