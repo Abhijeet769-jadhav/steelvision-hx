@@ -12,7 +12,8 @@
 | `gc10_yolo11n_smoke_5ep` | `gc10_det` | `yolo11n` | 640 | 5 | 16 | 0.053 h | 2,599,238 | 5.5 MB | — | 0.573 | 0.521 | 0.530 | 0.264 |
 | `gc10_yolo11n_640_baseline` | `gc10_det` | `yolo11n` | 640 | 50 | 16 | 0.527 h | 2,599,238 | 5.5 MB | 1.5 ms inf (3.7 ms total) | 0.652 | **0.678** | 0.691 | **0.377** |
 | `gc10_yolo11n_1024_100ep` *(resumed ep 51→81, best ep 61)* | `gc10_det` | `yolo11n` | 1024 | 81 (early stop, best 61) | 8 | ~0.576 h (ep 51–81) | 2,599,238 | 5.5 MB | 4.2 ms inf (7.5 ms total) | **0.730** | 0.674 | **0.706** | 0.374 |
-| `neu_det_corrected_yolo11n_640_baseline` | `neu_det_corrected` | `yolo11n` | 640 | 50 | 32 | 0.268 h | 2,598,266 | 5.5 MB | 2.2 ms inf (4.3 ms total) | **0.696** | **0.743** | **0.770** | **0.444** |
+| `neu_det_corrected_yolo11n_640_baseline` | `neu_det_corrected` | `yolo11n` | 640 | 50 | 32 | 0.268 h | 2,598,266 | 5.5 MB | 2.2 ms inf (4.3 ms total) | 0.696 | 0.743 | 0.770 | 0.444 |
+| `neu_det_corrected_yolo11s_640_ft` *(120 ep, AdamW, cos_lr, flipud)* | `neu_det_corrected` | `yolo11s` | 640 | 120 | 16 | 0.969 h | 9,415,122 | 19.2 MB | 4.0 ms inf (7.4 ms total) | 0.692 | **0.767** | **0.774** | **0.448** |
 
 ### `gc10_det` Resolution Ablation: `640` vs `1024` (`val`: 413 images, 647 instances)
 
@@ -39,7 +40,9 @@
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `gc10_yolo11n_640_baseline` | `test` (229 / 358) | 640 | 6.4 | 5.230 | 10.094 `(1, 14, 8400)` | 4.1 ms inf (7.9 ms total) | **0.657** | 0.740 | **0.732** | **0.362** |
 | `gc10_yolo11n_1024_100ep` | `test` (229 / 358) | 1024 | 16.8 | 5.273 | 10.244 `(1, 14, 21504)` | 6.0 ms inf (11.2 ms total) | 0.582 | **0.763** | 0.689 | 0.320 |
-| `neu_det_corrected_yolo11n_640_baseline` | `test` (180 / 420) | 640 | 6.4 | 5.253 | 10.090 `(1, 10, 8400)` | 4.6 ms inf (7.4 ms total) | 0.680 | 0.736 | **0.762** | **0.440** |
+| `neu_det_corrected_yolo11n_640_baseline` | `test` (180 / 420) | 640 | 6.4 | 5.253 | 10.090 `(1, 10, 8400)` | 4.6 ms inf (7.4 ms total) | 0.680 | 0.736 | 0.762 | 0.440 |
+| `neu_det_corrected_yolo11s_640_ft` *(std)* | `test` (180 / 420) | 640 | 21.4 | 19.2 | — | 9.7 ms inf (14.1 ms total) | **0.711** | 0.718 | 0.765 | 0.434 |
+| `neu_det_corrected_yolo11s_640_ft` *(TTA)* | `test` (180 / 420) | 640 | 21.4 | 19.2 | — | 22.6 ms inf (25.3 ms total) | 0.672 | **0.754** | **0.769** | **0.450** |
 
 Exact held-out `test` metrics:
 - `gc10_yolo11n_640_baseline`: `P=0.657460`, `R=0.740008`, `mAP50=0.732185`, `mAP50-95=0.361564`, `speed_ms={pre: 1.562, inf: 4.100, loss: 0.001, post: 2.254}`
@@ -74,14 +77,15 @@ Exact held-out `test` metrics:
 
 ### Per-Class Held-Out `test` AP — `neu_det_corrected` (`180` images, `420` instances)
 
-| Class | Images | Instances | `P` | `R` | `mAP50` | `mAP50-95` |
-|---|---:|---:|---:|---:|---:|---:|
-| `crazing` | 30 | 64 | 0.519 | 0.355 | **0.439** | **0.166** |
-| `inclusion` | 40 | 109 | 0.661 | 0.804 | 0.826 | 0.449 |
-| `patches` | 35 | 79 | 0.745 | 0.886 | 0.890 | 0.622 |
-| `pitted_surface` | 30 | 44 | 0.804 | 0.773 | 0.826 | 0.512 |
-| `rolled-in_scale` | 30 | 72 | 0.577 | 0.653 | 0.648 | 0.303 |
-| `scratches` | 30 | 52 | 0.772 | 0.942 | 0.941 | 0.586 |
+| Class | Images | Instances | `11n` `mAP50` (`50-95`) | `11s std` `mAP50` (`50-95`) | `11s TTA` `mAP50` (`50-95`) |
+|---|---:|---:|---:|---:|---:|
+| `crazing` | 30 | 64 | **0.439** (`0.166`) | 0.424 (`0.132`) | 0.406 (`0.145`) |
+| `inclusion` | 40 | 109 | 0.826 (`0.449`) | 0.825 (**`0.464`**) | **0.848** (`0.452`) |
+| `patches` | 35 | 79 | 0.890 (`0.622`) | 0.915 (`0.617`) | **0.920** (**`0.623`**) |
+| `pitted_surface` | 30 | 44 | **0.826** (`0.512`) | 0.810 (`0.547`) | 0.795 (**`0.576`**) |
+| `rolled-in_scale` | 30 | 72 | 0.648 (`0.303`) | 0.680 (`0.316`) | **0.707** (**`0.322`**) |
+| `scratches` | 30 | 52 | **0.941** (**`0.586`**) | 0.935 (`0.527`) | **0.941** (`0.582`) |
+| **Mean (5 classes excl. `crazing`)** | — | 356 | 0.826 | 0.833 | **0.842** |
 
 ## 3. Exact `data.yaml` SHA-256 & Drive Artifacts
 
@@ -96,6 +100,10 @@ Exact held-out `test` metrics:
   - `data_yaml_sha256`: `8ed01b2f52e297386b9afa3599b2fe457b10a3cf012ca7941b80a98ce137099d`
   - `best_weights`: `/content/drive/MyDrive/SteelVision-HX/experiments/neu_det_corrected_yolo11n_640_baseline/weights/best.pt`
   - Exact `val` metrics: `precision=0.696176`, `recall=0.743442`, `mAP50=0.770200`, `mAP50-95=0.443904`
+- `neu_det_corrected_yolo11s_640_ft`:
+  - `best_weights`: `/content/drive/MyDrive/SteelVision-HX/experiments/neu_det_corrected_yolo11s_640_ft/weights/best.pt` (`19.2 MB`, `val_best_conf=0.223`)
+  - Exact `val` metrics: `mAP50=0.7735`, `mAP50-95=0.4481`; `test` std: `P=0.7113`, `R=0.7181`, `mAP50=0.7650`, `mAP50-95=0.4339`; `test` TTA: `P=0.6716`, `R=0.7543`, `mAP50=0.7694`, `mAP50-95=0.4501`
+  - **Overfitting diagnostic:** Peaked at epoch ~101 (`val mAP50=0.773, mAP50-95=0.448`), then degraded immediately when mosaic closed at epoch 106 (`0.771 → 0.756`, `mAP50-95: 0.446 → 0.435`). Scaling `2.6M → 9.4M` params gave only `+0.0034` `mAP50` — confirming a `crazing`/label-granularity data ceiling rather than a model-capacity bottleneck.
 
 ## 4. Per-Class Validation AP
 
